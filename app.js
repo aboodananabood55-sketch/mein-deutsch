@@ -9,7 +9,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const KEY='mein-deutsch-v1';
 let ST={done:{},known:{},queue:[],cat:'All'};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)ST=Object.assign(ST,s);}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known});};
+window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
 
 /* ---------- speech ---------- */
 const synth=window.speechSynthesis||null;
