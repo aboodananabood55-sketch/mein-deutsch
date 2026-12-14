@@ -1,0 +1,305 @@
+/* Mein Deutsch · single-page app (vanilla JS). Routes use plain hashes: #learn-03, #practice-wb-07, #read-arzt … */
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const app=$('#app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- storage (best effort) ---------- */
+const KEY='mein-deutsch-v1';
+let ST={done:{},known:{},queue:[],cat:'All'};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)ST=Object.assign(ST,s);}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}};
+
+/* ---------- speech ---------- */
+const synth=window.speechSynthesis||null;
+let voices=[],voice=null,rate=0.85,queue=[];
+function loadVoices(){
+  try{voices=(synth?synth.getVoices():[]).filter(v=>/^de([-_]|$)/i.test(v.lang));}catch(e){voices=[];}
+  voice=voices.find(v=>/google/i.test(v.name))||voices.find(v=>/de[-_]DE/i.test(v.lang))||voices[0]||null;
+}
+if(synth){loadVoices();synth.onvoiceschanged=loadVoices;}
+function clearSpeaking(){$$('.speaking').forEach(x=>x.classList.remove('speaking'));}
+function stop(){queue=[];try{synth&&synth.cancel();}catch(e){}clearSpeaking();}
+function sayList(items){stop();queue=items.slice();next();}
+function next(){
+  clearSpeaking();
+  if(!queue.length||!synth)return;
+  const [t,el]=queue.shift();
+  const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';if(voice)u.voice=voice;u.rate=rate;
+  if(el)el.classList.add('speaking');
+  u.onend=()=>setTimeout(next,300);u.onerror=()=>setTimeout(next,80);
+  try{synth.speak(u);}catch(e){}
+}
+const say=(t,el)=>sayList([[cleanSay(t),el]]);
+function cleanSay(t){return String(t).replace(/\s+/g,' ').replace(/[✗✓→←↑•▸▾]/g,' ').replace(/\(([^)]*)\)/g,'').trim();}
+$$('#speed button').forEach(b=>b.onclick=()=>{rate=+b.dataset.r;$$('#speed button').forEach(x=>x.classList.toggle('on',x===b));});
+$('#stopBtn').onclick=stop;
+/* select any text → speak */
+const sayBtn=$('#sayBtn');
+document.addEventListener('selectionchange',()=>{
+  const sel=document.getSelection();const t=sel?sel.toString().trim():'';
+  if(!t||t.length>600){sayBtn.hidden=true;return;}
+  try{const r=sel.getRangeAt(0).getBoundingClientRect();sayBtn.style.left=Math.max(8,r.left+window.scrollX)+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
+});
+sayBtn.addEventListener('mousedown',e=>e.preventDefault());
+sayBtn.onclick=()=>{const t=document.getSelection().toString();if(t)say(t);};
+const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
+
+/* ---------- data helpers ---------- */
+const L=window.LEARN||[],P=window.PRACTICE||{exam:[],wb:[]},R=window.READING||[],CARDS=window.CARDS||[],LINKS=window.LINKS||[];
+const SETS={exam:{name:'Exam Practice',desc:'The exercises from the exam sheet, by topic, with short explanations after each answer.'},wb:{name:'Pocket Workbook',desc:'73 newer exercises, many in a hospital or a doctor\'s practice.'}};
+const exId=(set,n)=>set+'-'+n;
+const allEx=()=>Object.keys(P).flatMap(s=>P[s].flatMap(u=>u.ex.map(e=>({set:s,unit:u.num,...e}))));
+const strip=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent;};
+// which practice units fit which learn topic
+const LINKMAP={'01':[['exam','01'],['wb','01']],'02':[['exam','02'],['wb','02']],'03':[['exam','03'],['wb','07']],'04':[['exam','04'],['wb','08']],'05':[['exam','05'],['wb','03'],['wb','09']],'06':[['exam','05']],'07':[['exam','06'],['wb','04'],['wb','06']],'08':[['exam','07']],'09':[['exam','08'],['wb','10'],['wb','12']],'10':[['wb','05'],['wb','11']],'11':[['exam','07'],['exam','10']]};
+const unitOf=(set,num)=>(P[set]||[]).find(u=>u.num===num);
+
+/* ---------- router ---------- */
+function route(){
+  stop();sayBtn.hidden=true;
+  const h=(location.hash||'#home').slice(1);const parts=h.split('-');
+  $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));
+  $('#menu').classList.remove('open');
+  const v={home,learn,practice,read,sounds,cards,exam,links,about}[parts[0]]||home;
+  app.innerHTML='';v(parts.slice(1));window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',route);
+$('#burger').onclick=()=>$('#menu').classList.toggle('open');
+const go=h=>{location.hash=h;};
+
+/* ---------- HOME ---------- */
+function home(){
+  const ex=allEx(),done=ex.filter(e=>ST.done[exId(e.set,e.n)]).length,known=Object.keys(ST.known).length;
+  app.innerHTML=`
+  <section class="hero">
+    <span class="eyebrow" style="color:#c8d4ea">Netzwerk neu · A1 · Chapters 1–6</span>
+    <h1>Mein Deutsch</h1>
+    <p>Everything from the A1 course in one place: learn a topic, practise it straight away, read and listen, train the sounds. Select any German text and press 🔊 to hear it.</p>
+    <div class="stats">
+      <div class="stat"><b>${L.length}</b><span>topics</span></div>
+      <div class="stat"><b>${done}/${ex.length}</b><span>exercises done</span></div>
+      <div class="stat"><b>${known}/${CARDS.length}</b><span>cards known</span></div>
+      <div class="stat"><b>${R.length}</b><span>texts to read</span></div>
+    </div>
+  </section>
+  <div class="tiles">
+    ${tile('#learn','📘','Lernen','Every topic, by subject, from sounds to war / hatte.')}
+    ${tile('#practice','✏️','Üben','Exercises with answers and short explanations.',ex.length?done/ex.length:0)}
+    ${tile('#read','📖','Lesen & Hören','Short texts read aloud sentence by sentence.')}
+    ${tile('#sounds','🔊','Aussprache','Letters, umlauts and combinations with audio.')}
+    ${tile('#cards','🃏','Karteikarten','Random flashcards: verbs, time, articles, phrases.',CARDS.length?known/CARDS.length:0)}
+    ${tile('#exam','⏱️','Probetest','A fresh 20-question test + a writing task, 60 minutes.')}
+    ${tile('#links','🔗','Links','DW videos, dictionaries with audio, more practice.')}
+  </div>
+  <section class="panel"><h2 style="margin-bottom:8px">Continue with a topic</h2><div class="chips">${L.map(t=>`<a class="chip" href="#learn-${t.num}">${t.num} · ${strip(t.title)}</a>`).join('')}</div></section>`;
+}
+const tile=(href,ic,t,s,p)=>`<a class="tile" href="${href}"><span class="ic">${ic}</span><b>${t}</b><span>${s}</span>${p!==undefined?`<div class="bar"><i style="width:${Math.round(p*100)}%"></i></div>`:''}</a>`;
+
+/* ---------- LEARN ---------- */
+function learn(a){
+  if(!a[0]){
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">Lernen</span><h1>Lernen · Learn</h1><p>The complete review, ordered by topic. Tap a German word in a table to hear it, or select any text and press 🔊.</p></div>
+    <div class="tiles">${L.map(t=>`<a class="tile" href="#learn-${t.num}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${t.num}</span><b>${t.title}</b><span>${esc(t.sub)} · ${t.sections.length} section${t.sections.length>1?'s':''}</span></a>`).join('')}</div>`;return;}
+  const i=L.findIndex(t=>t.num===a[0]);if(i<0)return go('learn');const t=L[i];
+  const prac=(LINKMAP[t.num]||[]).map(([s,u])=>{const un=unitOf(s,u);return un?`<a class="chip" href="#practice-${s}-${u}">${SETS[s].name} · ${u} ${strip(un.title)}</a>`:'';}).join('');
+  app.innerHTML=`<div class="split">
+    <aside class="side"><span class="sh">Topics</span>${L.map(x=>`<a href="#learn-${x.num}" class="${x.num===t.num?'on':''}"><span class="n">${x.num}</span>${x.title}</a>`).join('')}
+      <span class="sh">In this topic</span>${t.sections.map((s,k)=>`<a href="javascript:void 0" data-jump="${k}"><span class="n">${s.n}</span>${s.title}</a>`).join('')}</aside>
+    <div class="learn" style="display:flex;flex-direction:column;gap:16px">
+      <div class="pagehead"><span class="crumbs"><a href="#learn">Lernen</a> / Topic ${t.num}</span><h1>${t.title}</h1><p>${esc(t.sub)}</p></div>
+      ${novoice()}
+      <div class="topic-practice panel"><b>Practise this topic →</b>${prac||'<span class="muted">See Üben</span>'}</div>
+      ${t.sections.map((s,k)=>`<section id="sec-${k}"><h2><span class="n">${s.n}</span>${s.title}</h2>${s.html}</section>`).join('')}
+      <div class="pager">${i>0?`<a class="btn ghost" href="#learn-${L[i-1].num}">← ${strip(L[i-1].title)}</a>`:'<span></span>'}${i<L.length-1?`<a class="btn" href="#learn-${L[i+1].num}">${strip(L[i+1].title)} →</a>`:''}</div>
+    </div></div>`;
+  $$('[data-jump]').forEach(x=>x.onclick=()=>$('#sec-'+x.dataset.jump).scrollIntoView({behavior:'smooth',block:'start'}));
+  $$('.learn td.de, .learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
+}
+
+/* ---------- PRACTICE ---------- */
+function practice(a){
+  const set=a[0],unit=a[1];
+  if(!set||!P[set]){
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">Üben</span><h1>Üben · Practice</h1><p>Two collections. Every exercise: type or think your answer, then press <b>Check</b>. The answer opens with Words · Say it · Rule · Tip.</p></div>
+    ${Object.keys(P).map(s=>`<section class="panel"><h2>${SETS[s].name}</h2><p class="muted" style="color:var(--muted);margin:4px 0 10px">${SETS[s].desc}</p><div class="tiles">${P[s].map(u=>{const d=u.ex.filter(e=>ST.done[exId(s,e.n)]).length;return `<a class="tile" href="#practice-${s}-${u.num}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${u.num}</span><b>${u.title}</b><span>${u.ex.length} exercises · ${esc(u.sub)}</span><div class="bar"><i style="width:${Math.round(d/u.ex.length*100)}%"></i></div></a>`;}).join('')}</div></section>`).join('')}`;return;}
+  const units=P[set];const u=unitOf(set,unit)||units[0];const ui=units.indexOf(u);
+  app.innerHTML=`<div class="split">
+    <aside class="side"><span class="sh">${SETS[set].name}</span>${units.map(x=>{const d=x.ex.every(e=>ST.done[exId(set,e.n)]);return `<a href="#practice-${set}-${x.num}" class="${x===u?'on':''}"><span class="n">${x.num}</span>${x.title}${d?'<span class="done-tick">✓</span>':''}</a>`;}).join('')}
+    <span class="sh">Other set</span>${Object.keys(P).filter(s=>s!==set).map(s=>`<a href="#practice-${s}-${P[s][0].num}"><span class="n">→</span>${SETS[s].name}</a>`).join('')}</aside>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="pagehead"><span class="crumbs"><a href="#practice">Üben</a> / ${SETS[set].name} / ${u.num}</span><h1>${u.title}</h1><p>${esc(u.sub)} · ${u.ex.length} exercises</p>
+      <div class="row-btns"><button class="btn sm ghost" id="openAll">Show all answers</button><button class="btn sm ghost" id="closeAll">Hide all answers</button></div></div>
+      <div class="exlist">${u.ex.map(e=>exCard(set,e)).join('')}</div>
+      <div class="pager">${ui>0?`<a class="btn ghost" href="#practice-${set}-${units[ui-1].num}">← ${strip(units[ui-1].title)}</a>`:'<span></span>'}${ui<units.length-1?`<a class="btn" href="#practice-${set}-${units[ui+1].num}">${strip(units[ui+1].title)} →</a>`:''}</div>
+    </div></div>`;
+  wireCards();
+  $('#openAll').onclick=()=>$$('.excard').forEach(c=>openCard(c,true));
+  $('#closeAll').onclick=()=>$$('.excard').forEach(c=>c.classList.remove('open'));
+}
+function exCard(set,e){
+  const id=exId(set,e.n);let body=e.body;
+  body=body.replace(/<span class="blank"><\/span>/g,'<input class="gap" type="text" autocomplete="off" spellcheck="false">');
+  body=body.replace(/<div class="lines">(<i><\/i>)+<\/div>/g,'<textarea placeholder="Schreib hier …" spellcheck="false"></textarea>');
+  body=body.replace(/<div class="formgrid">([\s\S]*?)<\/div>/g,(m,inner)=>'<div class="formgrid">'+inner.replace(/<i><\/i>/g,'<input type="text" autocomplete="off">')+'</div>');
+  return `<article class="excard${ST.done[id]?' isdone':''}" data-id="${id}" data-key="${(e.key||[]).join('')}">
+    <h3><span class="n">${e.n}</span>${e.title}${e.src?`<span class="src">${esc(e.src)}</span>`:''}</h3>
+    ${e.inst?`<p class="inst">${e.inst}</p>`:''}<div class="exbody">${body}</div>
+    <div class="row-btns"><button class="btn sm chk">Check</button><button class="btn sm ghost dn">${ST.done[id]?'✓ Done':'Mark as done'}</button><span class="mcqscore"></span></div>
+    <div class="ans">${e.ans}</div></article>`;
+}
+function openCard(c,force){
+  const open=force||!c.classList.contains('open');c.classList.toggle('open',open);
+  const key=c.dataset.key;
+  if(key&&open){let right=0;$$('.mcq > div',c).forEach((q,qi)=>{const k='abcd'.indexOf(key[qi]);$$('.opts span',q).forEach((o,oi)=>{o.classList.toggle('right',oi===k);o.classList.toggle('wrong',o.classList.contains('sel')&&oi!==k);});if($$('.opts span',q)[k]&&$$('.opts span',q)[k].classList.contains('sel'))right++;});$('.mcqscore',c).textContent=right+' / '+key.length;}
+  $('.chk',c).textContent=c.classList.contains('open')?'Hide answer':'Check';
+}
+function wireCards(){
+  $$('.excard').forEach(c=>{
+    $('.chk',c).onclick=()=>openCard(c);
+    $('.dn',c).onclick=()=>{const id=c.dataset.id;if(ST.done[id])delete ST.done[id];else ST.done[id]=1;save();c.classList.toggle('isdone',!!ST.done[id]);$('.dn',c).textContent=ST.done[id]?'✓ Done':'Mark as done';};
+    $$('.mcq .opts span',c).forEach(o=>o.onclick=()=>{if(c.classList.contains('open'))return;$$('span',o.parentElement).forEach(x=>x.classList.remove('sel'));o.classList.add('sel');});
+    $$('.letter p',c).forEach(p=>p.onclick=()=>say(p.textContent,p));
+  });
+}
+
+/* ---------- READ ---------- */
+function read(a){
+  const id=a.join('-');
+  if(!id){app.innerHTML=`<div class="pagehead"><span class="crumbs">Lesen &amp; Hören</span><h1>Lesen &amp; Hören</h1><p>Short A1 texts (some with a hospital theme). Listen first without reading, then read along, then answer the questions. Tap any sentence to hear it alone.</p></div>
+    <div class="tiles">${R.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics)}</span></a>`).join('')}</div>`;return;}
+  const i=R.findIndex(r=>r.id===id);if(i<0)return go('read');const r=R[i];
+  const sents=r.text.match(/[^.!?]+[.!?]+[“"]?\s*/g)||[r.text];
+  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}</h1><p>${esc(r.topics)}</p></div>
+  ${novoice()}
+  <div class="row-btns"><button class="btn" id="playAll">▶ Listen to the whole text</button><label class="chip" style="cursor:pointer"><input type="checkbox" id="hide" style="margin-right:6px">Hide the text (listening only)</label></div>
+  <div class="rtext" id="rt">${sents.map((s,k)=>`<span class="snt" data-k="${k}">${esc(s)}</span>`).join('')}</div>
+  <p class="gloss-box">${esc(r.gloss)}</p>
+  <section class="panel"><h2>Fragen</h2><div class="qa" style="margin-top:8px">${r.q.map(([q,an],k)=>`<details><summary>${k+1}. ${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
+  <section class="panel"><h2>Find in the text</h2><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
+  <div class="pager">${i>0?`<a class="btn ghost" href="#read-${R[i-1].id}">← ${esc(R[i-1].title)}</a>`:'<span></span>'}${i<R.length-1?`<a class="btn" href="#read-${R[i+1].id}">${esc(R[i+1].title)} →</a>`:''}</div>`;
+  $$('.snt').forEach(s=>s.onclick=()=>say(s.textContent,s));
+  $('#playAll').onclick=()=>sayList($$('.snt').map(s=>[s.textContent,s]));
+  $('#hide').onchange=e=>{$('#rt').style.filter=e.target.checked?'blur(7px)':'';};
+}
+
+/* ---------- SOUNDS ---------- */
+function sounds(){
+  const S=window.SOUNDS||{};
+  const sec=(id,title,sub,wide)=>`<div class="shead"><h2>${title}</h2><button class="play" data-sec="${id}">▶ Play all</button></div>${sub?`<p style="color:var(--muted)">${sub}</p>`:''}<div class="sgrid${wide?' wide':''}" id="s-${id}"></div>`;
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Aussprache</span><h1>Aussprache · Pronunciation</h1><p>Tap a card to hear it, or tap one word. The voice is your device's German voice (on Android the same Google voice as Google Translate). For native speakers, see the DW videos in <a href="#links">Links</a>.</p></div>
+  ${novoice()}
+  ${sec('abc','1 · Das Alphabet','Letter names. Practise spelling your name.')}
+  ${sec('uml','2 · Umlaute &amp; ß','Without the dots it\'s a different word.',1)}
+  ${sec('vow','3 · Long &amp; short vowels','Long before one consonant or h, short before a double consonant.',1)}
+  ${sec('comb','4 · Letter combinations','The key to reading correctly.',1)}
+  ${sec('cons','5 · Tricky consonants','',1)}
+  ${sec('pairs','6 · Pairs that sound different','Listen, then repeat both.',1)}
+  ${sec('sent','7 · Sentences from the course','Shadowing: play, pause, repeat at the same speed.',1)}`;
+  const card=(id,big,nm,hint,words,sayL,cls)=>{const c=document.createElement('div');c.className='scard'+(cls?' '+cls:'');
+    c.innerHTML=`<b>${big}</b>${nm?`<span class="nm">${nm}</span>`:''}${hint?`<span class="hint">${hint}</span>`:''}${words&&words.length?`<div class="ex">${words.map(w=>`<span>${w}</span>`).join('')}</div>`:''}`;
+    c._say=sayL;c.onclick=e=>{if(e.target.tagName==='SPAN'&&e.target.parentElement.classList.contains('ex')){e.stopPropagation();say(e.target.textContent,e.target);return;}sayList(sayL.map(s=>[s,c]));};
+    $('#s-'+id).appendChild(c);};
+  (S.ABC||[]).forEach(([l,n,w])=>card('abc',l,n,'',[w],[l,w]));
+  (S.UML||[]).forEach(([l,h,n,ws])=>card('uml',l,'',h,ws,[n,...ws],'um'));
+  (S.VOW||[]).forEach(([l,h,ws])=>card('vow',l,'',h,ws,ws));
+  (S.COMB||[]).forEach(([l,h,ws])=>card('comb',l,'',h,ws,ws));
+  (S.CONS||[]).forEach(([l,h,ws])=>card('cons',l,'',h,ws,ws));
+  (S.PAIRS||[]).forEach(([l,h,ws])=>card('pairs',l,'',h,ws,[...ws,...ws]));
+  (S.SENT||[]).forEach(([s])=>{const c=document.createElement('div');c.className='scard';c.innerHTML=`<span style="font-weight:700">${s}</span>`;c._say=[s];c.onclick=()=>say(s,c);$('#s-sent').appendChild(c);});
+  $$('.play').forEach(b=>b.onclick=()=>{const items=[];$$('#s-'+b.dataset.sec+' .scard').forEach(c=>(c._say||[]).forEach(s=>items.push([s,c])));sayList(items);});
+}
+
+/* ---------- FLASHCARDS ---------- */
+function cards(){
+  const cats=['All',...new Set(CARDS.map(c=>c[0]))];
+  const pool=()=>CARDS.map((c,i)=>i).filter(i=>ST.cat==='All'||CARDS[i][0]===ST.cat);
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const newQ=()=>{ST.queue=shuffle(pool().filter(i=>!ST.known[i]));save();};
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Karteikarten</span><h1>Karteikarten · Flashcards</h1><p>Random order. "Again" brings the card back a few cards later; "I knew it" removes it from this round. Progress is saved on this device.</p></div>
+  <div class="chips" id="cats"></div><div class="tile" style="padding:8px 14px;cursor:default"><div class="bar" style="margin:0"><i id="fcbar"></i></div><span id="fcstat" style="font:500 .8rem var(--mono)"></span></div>
+  <div class="fc" id="fc"><span class="cat" id="fcat"></span><div class="front" id="ffront"></div><div class="back"><div class="a" id="fans"></div><div class="t" id="ftip"></div><button class="btn sm ghost" id="fsay" style="margin-top:10px">🔊 Hear the answer</button></div><div class="hintline">tap to show the answer</div></div>
+  <div class="fcbtns" id="fcb"></div><div class="row-btns" style="justify-content:center"><button class="ghostbtn" id="fcreset">Reset progress</button></div>`;
+  let flipped=false;
+  function draw(){
+    $('#cats').innerHTML=cats.map(c=>{const ids=CARDS.map((x,i)=>c==='All'||x[0]===c?i:-1).filter(i=>i>=0);return `<button class="chip${c===ST.cat?' on':''}" data-c="${c}">${c} ${ids.filter(i=>ST.known[i]).length}/${ids.length}</button>`;}).join('');
+    $$('#cats .chip').forEach(b=>b.onclick=()=>{ST.cat=b.dataset.c;newQ();draw();});
+    const p=pool(),k=p.filter(i=>ST.known[i]).length;$('#fcbar').style.width=(p.length?k/p.length*100:0)+'%';$('#fcstat').textContent=k+' / '+p.length+' known · '+ST.queue.length+' left in this round';
+    ST.queue=ST.queue.filter(i=>p.includes(i)&&!ST.known[i]);if(!ST.queue.length&&k<p.length)newQ();
+    flipped=false;$('#fc').classList.remove('flipped');
+    if(!ST.queue.length){$('#ffront').textContent='Deck done ✓';$('#fcat').textContent=ST.cat;$('#fcb').innerHTML='<button class="show" id="again2">Shuffle and start again</button>';$('#again2').onclick=()=>{p.forEach(i=>delete ST.known[i]);newQ();draw();};return;}
+    const c=CARDS[ST.queue[0]];$('#fcat').textContent=c[0];$('#ffront').innerHTML=c[1];$('#fans').innerHTML=c[2];$('#ftip').innerHTML=c[3]||'';
+    $('#fcb').innerHTML='<button class="show" id="fshow">Show answer</button>';$('#fshow').onclick=flip;
+  }
+  function flip(){if(flipped||!ST.queue.length)return;flipped=true;$('#fc').classList.add('flipped');
+    $('#fcb').innerHTML='<button class="again" id="fag">✗ Again</button><button class="know" id="fkn">✓ I knew it</button>';
+    $('#fag').onclick=()=>{const i=ST.queue.shift();ST.queue.splice(Math.min(ST.queue.length,3+Math.floor(Math.random()*4)),0,i);save();draw();};
+    $('#fkn').onclick=()=>{const i=ST.queue.shift();ST.known[i]=1;save();draw();};}
+  $('#fc').onclick=e=>{if(e.target.id==='fsay')return;flip();};
+  $('#fsay').onclick=()=>say(strip($('#fans').innerHTML),$('#fans'));
+  let armed=false;$('#fcreset').onclick=()=>{if(!armed){armed=true;$('#fcreset').textContent='Tap again to reset';setTimeout(()=>{armed=false;$('#fcreset').textContent='Reset progress';},3000);return;}ST.known={};newQ();$('#fcreset').textContent='Reset progress';draw();};
+  if(!ST.queue.length)newQ();draw();
+}
+
+/* ---------- EXAM ---------- */
+let examTimer=null;
+function mcqPool(){
+  const out=[];
+  allEx().filter(e=>e.key&&e.key.length).forEach(e=>{
+    const d=document.createElement('div');d.innerHTML=e.body.replace(/<span class="blank"><\/span>/g,'_____');const a=document.createElement('div');a.innerHTML=e.ans;
+    const why=$$('ol.whyl li',a).map(li=>li.textContent);
+    $$('.mcq > div',d).forEach((q,qi)=>{const stem=$('p',q).textContent.replace(/^\d+\.\s*/,'');const opts=$$('.opts span',q).map(s=>s.textContent.replace(/^[a-d]\)\s*/,''));const k='abcd'.indexOf(e.key[qi]);if(k>=0)out.push({stem,opts,k,why:why[qi]||''});});
+  });return out;
+}
+function writePool(){return allEx().filter(e=>/<div class="lines">/.test(e.body)&&/Model/.test(e.ans));}
+function exam(){
+  if(examTimer)clearInterval(examTimer);
+  const pool=mcqPool(),wp=writePool();
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Probetest</span><h1>Probetest · Practice test</h1><p>A new random test every time: <b>20 multiple-choice questions</b> (4 marks each = 80) from a pool of ${pool.length}, and <b>one writing task</b> (20 marks, self-check with a model). 60 minutes.</p></div>
+  <div class="panel row-btns"><button class="btn" id="start">Start a new test</button><span style="color:var(--muted)">Nothing is sent anywhere; the result stays on this page.</span></div>`;
+  $('#start').onclick=()=>run(pool,wp);
+}
+function run(pool,wp){
+  const qs=pool.slice().sort(()=>Math.random()-.5).slice(0,20).map(q=>{const order=[0,1,2,3].slice(0,q.opts.length).sort(()=>Math.random()-.5);return {...q,order,sel:null};});
+  const w=wp[Math.floor(Math.random()*wp.length)];
+  let end=Date.now()+60*60000;
+  app.innerHTML=`<div class="panel row-btns" style="position:sticky;top:64px;z-index:5"><span class="timer" id="tm">60:00</span><span style="color:var(--muted)" id="cnt">0 / 20 answered</span><button class="btn ok" id="sub" style="margin-left:auto">Submit</button></div>
+  <section class="panel"><h2>Part 1 · Multiple choice <span style="font:500 .8rem var(--mono);color:var(--muted)">80 marks</span></h2>
+  ${qs.map((q,i)=>`<div class="examq mcq" data-i="${i}"><p class="stem">${i+1}. ${esc(q.stem)}</p><div class="opts">${q.order.map((o,j)=>`<span data-o="${o}">${'abcd'[j]}) ${esc(q.opts[o])}</span>`).join('')}</div></div>`).join('')}</section>
+  <section class="panel"><h2>Part 2 · Writing <span style="font:500 .8rem var(--mono);color:var(--muted)">20 marks</span></h2><p style="margin-top:6px"><b>${w.title}</b> · ${w.inst}</p><textarea id="wr" style="width:100%;min-height:170px;margin-top:8px;font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:10px" placeholder="Schreib hier …"></textarea></section>`;
+  $$('.examq').forEach(q=>$$('.opts span',q).forEach(o=>o.onclick=()=>{if(q.dataset.locked)return;$$('.opts span',q).forEach(x=>x.classList.remove('sel'));o.classList.add('sel');qs[+q.dataset.i].sel=+o.dataset.o;$('#cnt').textContent=qs.filter(x=>x.sel!==null).length+' / 20 answered';}));
+  const tick=()=>{const ms=end-Date.now();if(ms<=0){finish();return;}const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000);$('#tm').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');$('#tm').classList.toggle('low',ms<300000);};
+  tick();examTimer=setInterval(tick,1000);
+  $('#sub').onclick=finish;
+  function finish(){
+    clearInterval(examTimer);examTimer=null;
+    const right=qs.filter(q=>q.sel===q.k).length;
+    $$('.examq').forEach(qe=>{const q=qs[+qe.dataset.i];qe.dataset.locked=1;$$('.opts span',qe).forEach(o=>{const v=+o.dataset.o;o.classList.toggle('right',v===q.k);o.classList.toggle('wrong',v===q.sel&&v!==q.k);});if(q.why)qe.insertAdjacentHTML('beforeend',`<p style="color:var(--muted);font-size:.9rem;margin-top:4px"><b style="color:var(--ok)">Why:</b> ${esc(q.why)}</p>`);});
+    $('#sub').replaceWith(Object.assign(document.createElement('button'),{className:'btn',textContent:'New test',onclick:()=>exam()}));
+    const panel=document.createElement('section');panel.className='panel';
+    panel.innerHTML=`<h2>Result</h2><div class="scoregrid" style="margin-top:8px"><div><b>Part 1</b><span>${right*4}/80</span></div><div><b>Correct</b><span>${right}/20</span></div></div>
+    <h3 style="margin-top:14px">Your text</h3><p style="white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px">${esc($('#wr').value||'(empty)')}</p>
+    <h3 style="margin-top:10px">Model answer &amp; notes</h3><div class="excard open" style="box-shadow:none;border:0;padding:0"><div class="ans">${w.ans}</div></div>`;
+    app.insertBefore(panel,app.children[1]);window.scrollTo({top:0,behavior:'smooth'});
+  }
+}
+
+/* ---------- LINKS & ABOUT ---------- */
+function links(){
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Links</span><h1>Links</h1><p>Hand-picked free resources that match what we covered.</p></div>
+  ${LINKS.map(g=>`<section class="panel"><h2 style="margin-bottom:10px">${esc(g.group)}</h2><div class="linkgrid">${g.items.map(([t,u,d])=>`<a href="${u}" target="_blank" rel="noopener"><b>${esc(t)}</b><span>${esc(d)}</span></a>`).join('')}</div></section>`).join('')}`;
+}
+function about(){
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">About</span><h1>How this site works</h1></div>
+  <section class="panel" style="line-height:1.7">
+  <p><b>Lernen</b> is the complete review sheet, by topic. Every topic links to the matching exercises.</p>
+  <p><b>Üben</b> has two collections: the exam-practice exercises and the pocket workbook. Type into the gaps, press <b>Check</b>, read the notes, then <b>Mark as done</b>.</p>
+  <p><b>Lesen &amp; Hören</b>, <b>Aussprache</b> and any text you select use your device's German voice.</p>
+  <p><b>Probetest</b> builds a new random test from every multiple-choice question on the site.</p>
+  <p>Progress (done exercises, known cards) is saved in this browser only.</p>
+  <p>New levels (A2 …) are added as new data files in <code>data/</code>, and a level switch will appear in the header.</p></section>`;
+}
+
+route();
+})();
