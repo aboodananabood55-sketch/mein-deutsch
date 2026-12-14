@@ -48,6 +48,7 @@ sayBtn.onclick=()=>{const t=document.getSelection().toString();if(t)say(t);};
 const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 
 /* ---------- data helpers ---------- */
+const A12L=(window.A12&&window.A12.lessons)||[];
 const L=window.LEARN||[],P=window.PRACTICE||{exam:[],wb:[]},R=window.READING||[],CARDS=window.CARDS||[],LINKS=window.LINKS||[];
 const SETS={exam:{name:'Exam Practice',desc:'The exercises from the exam sheet, by topic, with short explanations after each answer.'},wb:{name:'Pocket Workbook',desc:'73 newer exercises, many in a hospital or a doctor\'s practice.'}};
 const exId=(set,n)=>set+'-'+n;
@@ -60,10 +61,10 @@ const unitOf=(set,num)=>(P[set]||[]).find(u=>u.num===num);
 /* ---------- router ---------- */
 function route(){
   stop();sayBtn.hidden=true;
-  const h=(location.hash||'#home').slice(1);const parts=h.split('-');
-  $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));
+  const h=(location.hash||'#home').slice(1).replace(/^\//,'')||'home';const parts=h.split('-');
+  $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
   $('#menu').classList.remove('open');
-  const v={home,learn,practice,read,sounds,cards,exam,links,about}[parts[0]]||home;
+  const v={home,learn,practice,read,sounds,cards,exam,links,about,a12}[parts[0]]||home;
   app.innerHTML='';v(parts.slice(1));window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
@@ -72,7 +73,7 @@ const go=h=>{location.hash=h;};
 
 /* ---------- HOME ---------- */
 function home(){
-  const ex=allEx(),done=ex.filter(e=>ST.done[exId(e.set,e.n)]).length,known=Object.keys(ST.known).length;
+  const ex=allEx(),done=ex.filter(e=>ST.done[exId(e.set,e.n)]).length,known=Object.keys(ST.known).filter(k=>/^\d+$/.test(k)).length;
   app.innerHTML=`
   <section class="hero">
     <span class="eyebrow" style="color:#c8d4ea">Netzwerk neu · A1 · Chapters 1–6</span>
@@ -85,6 +86,7 @@ function home(){
       <div class="stat"><b>${R.length}</b><span>texts to read</span></div>
     </div>
   </section>
+  ${A12L.length?`<a class="a12banner" href="#a12-${A12L[A12L.length-1].id}"><span class="tag">A1.2 · Neu</span><b>Lektion ${+A12L[A12L.length-1].id}: ${A12L[A12L.length-1].title}</b><span>${A12L[A12L.length-1].date} · ${A12L[A12L.length-1].pages} →</span></a>`:''}
   <div class="tiles">
     ${tile('#learn','📘','Lernen','Every topic, by subject, from sounds to war / hatte.')}
     ${tile('#practice','✏️','Üben','Exercises with answers and short explanations.',ex.length?done/ex.length:0)}
@@ -171,18 +173,21 @@ function read(a){
   if(!id){app.innerHTML=`<div class="pagehead"><span class="crumbs">Lesen &amp; Hören</span><h1>Lesen &amp; Hören</h1><p>Short A1 texts (some with a hospital theme). Listen first without reading, then read along, then answer the questions. Tap any sentence to hear it alone.</p></div>
     <div class="tiles">${R.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics)}</span></a>`).join('')}</div>`;return;}
   const i=R.findIndex(r=>r.id===id);if(i<0)return go('read');const r=R[i];
+  textBlock(r,app,`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}</h1><p>${esc(r.topics)}</p></div>`,`<div class="pager">${i>0?`<a class="btn ghost" href="#read-${R[i-1].id}">← ${esc(R[i-1].title)}</a>`:'<span></span>'}${i<R.length-1?`<a class="btn" href="#read-${R[i+1].id}">${esc(R[i+1].title)} →</a>`:''}</div>`);
+}
+function textBlock(r,box,head,foot){
   const sents=r.text.match(/[^.!?]+[.!?]+[“"]?\s*/g)||[r.text];
-  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}</h1><p>${esc(r.topics)}</p></div>
+  box.innerHTML=`${head}
   ${novoice()}
   <div class="row-btns"><button class="btn" id="playAll">▶ Listen to the whole text</button><label class="chip" style="cursor:pointer"><input type="checkbox" id="hide" style="margin-right:6px">Hide the text (listening only)</label></div>
   <div class="rtext" id="rt">${sents.map((s,k)=>`<span class="snt" data-k="${k}">${esc(s)}</span>`).join('')}</div>
   <p class="gloss-box">${esc(r.gloss)}</p>
   <section class="panel"><h2>Fragen</h2><div class="qa" style="margin-top:8px">${r.q.map(([q,an],k)=>`<details><summary>${k+1}. ${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
   <section class="panel"><h2>Find in the text</h2><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
-  <div class="pager">${i>0?`<a class="btn ghost" href="#read-${R[i-1].id}">← ${esc(R[i-1].title)}</a>`:'<span></span>'}${i<R.length-1?`<a class="btn" href="#read-${R[i+1].id}">${esc(R[i+1].title)} →</a>`:''}</div>`;
-  $$('.snt').forEach(s=>s.onclick=()=>say(s.textContent,s));
-  $('#playAll').onclick=()=>sayList($$('.snt').map(s=>[s.textContent,s]));
-  $('#hide').onchange=e=>{$('#rt').style.filter=e.target.checked?'blur(7px)':'';};
+  ${foot||''}`;
+  $$('.snt',box).forEach(s=>s.onclick=()=>say(s.textContent,s));
+  $('#playAll',box).onclick=()=>sayList($$('.snt',box).map(s=>[s.textContent,s]));
+  $('#hide',box).onchange=e=>{$('#rt',box).style.filter=e.target.checked?'blur(7px)':'';};
 }
 
 /* ---------- SOUNDS ---------- */
@@ -284,6 +289,81 @@ function run(pool,wp){
     <h3 style="margin-top:10px">Model answer &amp; notes</h3><div class="excard open" style="box-shadow:none;border:0;padding:0"><div class="ans">${w.ans}</div></div>`;
     app.insertBefore(panel,app.children[1]);window.scrollTo({top:0,behavior:'smooth'});
   }
+}
+
+
+/* ---------- A1.2 LESSONS (kept apart from A1.1 until the level ends) ---------- */
+const sayWire=box=>$$('td.de, .cell, .letter p',box).forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
+function a12(a){
+  const N=A12L;
+  if(!a[0]){
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">A1.2</span><h1>A1.2 · Lektionen</h1><p>${esc(window.A12.book)}. One page per class, in order. Each lesson: topics with explanation, audio and exercises, texts to read and hear, flashcards and a mixed review. At the end of the level everything also goes into Lernen, Üben, Karten and the Probetest.</p></div>
+    ${N.length?`<div class="lessonlist">${N.slice().reverse().map(l=>{const ex=a12Ex(l),d=ex.filter(e=>ST.done[e.id]).length;return `<a class="lesson" href="#a12-${l.id}"><span class="num">${+l.id}</span><div><b>${l.title}${l.new&&l===N[N.length-1]?' <span class="neu">Neu</span>':''}</b><span>${l.date} · ${esc(l.chapter)} · ${esc(l.pages)}</span><span>${l.topics.map(t=>t.title).join(' · ')}</span><div class="bar"><i style="width:${ex.length?Math.round(d/ex.length*100):0}%"></i></div></div></a>`;}).join('')}</div>`:'<p class="panel">The first lesson appears here after the first class.</p>'}`;return;}
+  const li=N.findIndex(l=>l.id===a[0]);if(li<0)return go('a12');const l=N[li];
+  const sub=a[1]||'',tp=l.topics.find(t=>t.id===sub);
+  const ex=a12Ex(l),d=ex.filter(e=>ST.done[e.id]).length;
+  const side=`<aside class="side"><span class="sh">Lektion ${+l.id} · ${l.date}</span>
+    <a href="#a12-${l.id}" class="${!sub?'on':''}"><span class="n">⌂</span>Overview</a>
+    ${l.topics.map(t=>{const te=t.ex.every(e=>ST.done['a12-'+l.id+'-'+e.n]);return `<a href="#a12-${l.id}-${t.id}" class="${t===tp?'on':''}"><span class="n">${t.id.toUpperCase()}</span>${t.title}${te?'<span class="done-tick">✓</span>':''}</a>`;}).join('')}
+    ${l.reading.map((r,k)=>`<a href="#a12-${l.id}-text${k}" class="${sub==='text'+k?'on':''}"><span class="n">📖</span>${esc(r.title.replace(/\s*\(.*\)$/,''))}</a>`).join('')}
+    <a href="#a12-${l.id}-karten" class="${sub==='karten'?'on':''}"><span class="n">🃏</span>Karteikarten</a>
+    <a href="#a12-${l.id}-mix" class="${sub==='mix'?'on':''}"><span class="n">★</span>Lesson review</a>
+    <span class="sh">Other lessons</span>${N.map(x=>`<a href="#a12-${x.id}" class="${x===l?'on':''}"><span class="n">${+x.id}</span>${x.title}</a>`).join('')}
+    <a href="#a12"><span class="n">≡</span>All A1.2 lessons</a></aside>`;
+  const crumbs=t=>`<span class="crumbs"><a href="#a12">A1.2</a> / <a href="#a12-${l.id}">Lektion ${+l.id}</a>${t?' / '+t:''}</span>`;
+  const order=['',...l.topics.map(t=>t.id),...l.reading.map((r,k)=>'text'+k),'karten','mix'];
+  const label=k=>k===''?'Overview':(l.topics.find(t=>t.id===k)||{}).title||(k==='karten'?'Karteikarten':k==='mix'?'Lesson review':esc(l.reading[+k.slice(4)].title.replace(/\s*\(.*\)$/,'')));
+  const oi=order.indexOf(sub);
+  const pager=`<div class="pager">${oi>0?`<a class="btn ghost" href="#a12-${l.id}${order[oi-1]?'-'+order[oi-1]:''}">← ${label(order[oi-1])}</a>`:'<span></span>'}${oi<order.length-1?`<a class="btn" href="#a12-${l.id}-${order[oi+1]}">${label(order[oi+1])} →</a>`:''}</div>`;
+  let main='';
+  if(!sub){
+    main=`<div class="pagehead">${crumbs()}<h1>Lektion ${+l.id} · ${l.title}${l.new&&li===N.length-1?' <span class="neu">Neu</span>':''}</h1><p>${l.date} · ${esc(l.chapter)} · ${esc(l.pages)}</p><p style="margin-top:6px">${l.summary}</p>
+      <div class="bar" style="max-width:320px"><i style="width:${ex.length?Math.round(d/ex.length*100):0}%"></i></div><span class="muted" style="font:500 .8rem var(--mono)">${d} / ${ex.length} exercises done</span></div>
+    <div class="tiles">${l.topics.map(t=>{const n=t.ex.filter(e=>ST.done['a12-'+l.id+'-'+e.n]).length;return `<a class="tile" href="#a12-${l.id}-${t.id}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${t.id.toUpperCase()}</span><b>${t.title}</b><span>${esc(t.sub)} · ${t.ex.length} exercises</span><div class="bar"><i style="width:${Math.round(n/t.ex.length*100)}%"></i></div></a>`;}).join('')}
+      ${l.reading.map((r,k)=>`<a class="tile" href="#a12-${l.id}-text${k}"><span class="ic">📖</span><b>${esc(r.title.replace(/\s*\(.*\)$/,''))}</b><span>Read &amp; listen · questions</span></a>`).join('')}
+      <a class="tile" href="#a12-${l.id}-karten"><span class="ic">🃏</span><b>Karteikarten</b><span>${l.cards.length} cards from this lesson</span></a>
+      <a class="tile" href="#a12-${l.id}-mix"><span class="ic">★</span><b>Lesson review</b><span>Mixed questions from all topics</span></a></div>
+    <section class="panel hw"><h2>📝 Homework</h2><ul>${l.homework.map(h=>`<li>${h}</li>`).join('')}</ul></section>
+    <div class="grid2l">
+      <section class="panel"><h2>From the teacher</h2><ul>${l.info.map(h=>`<li>${h}</li>`).join('')}</ul></section>
+      <section class="panel"><h2>🎧 In the recording</h2><table class="tstamps">${l.audio.map(([t,x])=>`<tr><td>${t}</td><td>${x}</td></tr>`).join('')}</table></section></div>
+    <section class="panel"><h2>Mistakes heard in class</h2><div class="fixlist">${l.mistakes.map(([w,r])=>`<div><s>${esc(w)}</s><b class="ok">${esc(r)}</b></div>`).join('')}</div></section>`;
+  }else if(tp){
+    main=`<div class="pagehead">${crumbs('Topic '+tp.id.toUpperCase())}<h1>${tp.title}</h1><p>${esc(tp.sub)}</p>
+      <div class="row-btns"><a class="btn sm ghost" href="javascript:void 0" id="toEx">↓ Go to exercises (${tp.ex.length})</a></div></div>${novoice()}
+      <div class="learn" style="display:flex;flex-direction:column;gap:16px">${tp.learn}</div>
+      <div class="pagehead" id="exs" style="margin-top:10px"><h2>Übungen · ${tp.title}</h2><div class="row-btns"><button class="btn sm ghost" id="openAll">Show all answers</button><button class="btn sm ghost" id="closeAll">Hide all answers</button></div></div>
+      <div class="exlist">${tp.ex.map(e=>exCard('a12-'+l.id,e)).join('')}</div>`;
+  }else if(sub==='mix'){
+    main=`<div class="pagehead">${crumbs('Lesson review')}<h1>Lesson review</h1><p>Everything from Lektion ${+l.id} mixed. Choose, then press Check.</p></div><div class="exlist">${l.mix.map(e=>exCard('a12-'+l.id,e)).join('')}</div>`;
+  }else if(sub==='karten'){
+    main=`<div class="pagehead">${crumbs('Karteikarten')}<h1>Karteikarten · Lektion ${+l.id}</h1><p>Only this lesson's cards. Progress syncs with your account.</p></div><div id="deck"></div>`;
+  }else if(/^text\d+$/.test(sub)&&l.reading[+sub.slice(4)]){
+    main=`<div id="tb"></div>`;
+  }else return go('a12-'+l.id);
+  app.innerHTML=`<div class="split">${side}<div class="lessonmain" style="display:flex;flex-direction:column;gap:14px;min-width:0">${main}${pager}</div></div>`;
+  if(tp){sayWire($('.learn'));$('#toEx').onclick=()=>$('#exs').scrollIntoView({behavior:'smooth'});}
+  if(tp||sub==='mix'){wireCards();const oa=$('#openAll');if(oa){oa.onclick=()=>$$('.excard').forEach(c=>openCard(c,true));$('#closeAll').onclick=()=>$$('.excard').forEach(c=>c.classList.remove('open'));}}
+  if(sub==='karten')miniDeck($('#deck'),l.cards,'a12-'+l.id+'-c');
+  if(/^text\d+$/.test(sub)){const r=l.reading[+sub.slice(4)];textBlock(r,$('#tb'),`<div class="pagehead">${crumbs('Lesen & Hören')}<h1>${esc(r.title.replace(/\s*\(.*\)$/,''))}</h1><p>Listen first without reading, then read along, then answer.</p></div>`,'');}
+}
+const a12Ex=l=>[...l.topics.flatMap(t=>t.ex),...l.mix].map(e=>({id:'a12-'+l.id+'-'+e.n}));
+function miniDeck(box,C,pre){
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  let q=shuffle(C.map((c,i)=>i).filter(i=>!ST.known[pre+i])),fl=false;
+  box.innerHTML=`<div class="tile" style="padding:8px 14px;cursor:default"><div class="bar" style="margin:0"><i id="fcbar"></i></div><span id="fcstat" style="font:500 .8rem var(--mono)"></span></div>
+  <div class="fc" id="fc"><span class="cat" id="fcat"></span><div class="front" id="ffront"></div><div class="back"><div class="a" id="fans"></div><div class="t" id="ftip"></div><button class="btn sm ghost" id="fsay" style="margin-top:10px">🔊 Hear the answer</button></div><div class="hintline">tap to show the answer</div></div>
+  <div class="fcbtns" id="fcb"></div><div class="row-btns" style="justify-content:center"><button class="ghostbtn" id="fcreset">Start the deck again</button></div>`;
+  const draw=()=>{const k=C.filter((c,i)=>ST.known[pre+i]).length;$('#fcbar').style.width=(k/C.length*100)+'%';$('#fcstat').textContent=k+' / '+C.length+' known · '+q.length+' left';fl=false;$('#fc').classList.remove('flipped');
+    if(!q.length){$('#ffront').textContent='Deck done ✓';$('#fcat').textContent='';$('#fcb').innerHTML='';return;}
+    const c=C[q[0]];$('#fcat').textContent=c[0];$('#ffront').innerHTML=c[1];$('#fans').innerHTML=c[2];$('#ftip').innerHTML=c[3]||'';$('#fcb').innerHTML='<button class="show" id="fshow">Show answer</button>';$('#fshow').onclick=flip;};
+  const flip=()=>{if(fl||!q.length)return;fl=true;$('#fc').classList.add('flipped');$('#fcb').innerHTML='<button class="again" id="fag">✗ Again</button><button class="know" id="fkn">✓ I knew it</button>';
+    $('#fag').onclick=()=>{const i=q.shift();q.splice(Math.min(q.length,3+Math.floor(Math.random()*3)),0,i);draw();};
+    $('#fkn').onclick=()=>{const i=q.shift();ST.known[pre+i]=1;save();draw();};};
+  $('#fc').onclick=e=>{if(e.target.id==='fsay')return;flip();};
+  $('#fsay').onclick=()=>say(strip($('#fans').innerHTML),$('#fans'));
+  $('#fcreset').onclick=()=>{C.forEach((c,i)=>delete ST.known[pre+i]);save();q=shuffle(C.map((c,i)=>i));draw();};
+  draw();
 }
 
 /* ---------- LINKS & ABOUT ---------- */
