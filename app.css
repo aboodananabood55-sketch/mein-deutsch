@@ -5,7 +5,7 @@ body{font:16px/1.6 var(--body)!important;margin:0;color:var(--fg)}
 a{color:var(--ink)}
 .wrap-app{max-width:980px;margin:0 auto;padding:22px 18px 110px;display:flex;flex-direction:column;gap:18px}
 .nav{position:sticky;top:0;z-index:20;background:var(--nav);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}
-.nav .in{max-width:980px;margin:0 auto;padding:0 18px;display:flex;align-items:center;gap:14px;min-height:56px}
+.nav>.in{max-width:980px;margin:0 auto;padding:0 18px;display:flex;align-items:center;gap:14px;min-height:56px}
 .brand{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none}
 .brand b{font:800 1.25rem/1 var(--display);letter-spacing:-.01em}
 .flag{display:flex;flex-direction:column;width:22px;height:16px;border-radius:3px;overflow:hidden}
@@ -227,3 +227,27 @@ nav{order:2}
 .fixlist s{color:#b00;text-decoration-thickness:1.5px}
 .fixlist .ok{color:var(--ok)}
 .lessonmain .learn td.de,.lessonmain .learn .cell{cursor:pointer}
+/* ---- QA fixes: phone / tablet ---- */
+.split>*{min-width:0}
+.fc{box-sizing:border-box}
+.tbl,.excard .tbl{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.exbody{overflow-x:auto}
+.sidetoggle{display:none}
+@media(max-width:820px){
+  .sidetoggle{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;font:700 .95rem var(--body);color:var(--ink);padding:6px 9px;cursor:pointer;text-align:left}
+  .sidetoggle span{font:600 .72rem var(--mono);color:var(--muted)}
+  .side:not(.open)>:not(.sidetoggle){display:none}
+}
+@media(max-width:480px){
+  .nav>.in{gap:8px;padding:0 12px}
+  .brand b{font-size:1.05rem}
+  .acct-btn{max-width:96px;overflow:hidden;text-overflow:ellipsis;padding:5px 9px;margin-left:auto}
+  .lvlsw a{padding:5px 6px;font-size:.66rem}
+  .wrap-app{padding:16px 12px 110px}
+  .voicebar{gap:6px;padding:5px 8px 5px 12px;max-width:calc(100vw - 20px);box-sizing:border-box}
+  .voicebar>span{display:none}
+  .pagehead h1{font-size:1.7rem;line-height:1.15}
+}
+@media(max-width:400px){.brand b{display:none}.nav>.in>*{flex-shrink:0}}
+.acct-btn{align-self:center;line-height:1.2;height:auto;flex:0 0 auto}
+.voicebar button{white-space:nowrap}

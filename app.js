@@ -65,9 +65,13 @@ function route(){
   $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
   $('#menu').classList.remove('open');
   const v={home,learn,practice,read,sounds,cards,exam,links,about,a12}[parts[0]]||home;
-  app.innerHTML='';v(parts.slice(1));window.scrollTo(0,0);
+  app.innerHTML='';v(parts.slice(1));sideToggle();window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
+function sideToggle(){const sd=$('.side',app);if(!sd)return;const cur=$('a.on',sd);
+  const b=document.createElement('button');b.className='sidetoggle';b.innerHTML=`<b>☰ ${cur?esc([...cur.childNodes].filter(n=>!(n.classList&&(n.classList.contains('n')||n.classList.contains('done-tick')))).map(n=>n.textContent).join('').trim()):'Contents'}</b><span>▾ contents</span>`;
+  b.onclick=()=>sd.classList.toggle('open');sd.prepend(b);
+  $$('a',sd).forEach(a=>a.addEventListener('click',()=>sd.classList.remove('open')));}
 $('#burger').onclick=()=>$('#menu').classList.toggle('open');
 const go=h=>{location.hash=h;};
 
