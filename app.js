@@ -65,24 +65,49 @@ document.addEventListener('selectionchange',()=>{
 });
 sayBtn.addEventListener('mousedown',e=>e.preventDefault());
 $('#sayBtn').onclick=()=>{const t=document.getSelection().toString()||(selSnap&&selSnap.text);if(t)say(t);};
-/* 🌐 translate: Chrome's built-in on-device translator when available, otherwise Google Translate */
+/* 🌐 translate: Google-dictionary style bubble (Google Translate data, Chrome translator as fallback) */
 let trP=null;
 const gtUrl=t=>'https://translate.google.com/?sl=de&tl=en&op=translate&text='+encodeURIComponent(t);
+function sayEN(t){try{synth.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';const v=synth.getVoices().find(v=>/^en[-_]US/i.test(v.lang)&&/google/i.test(v.name))||synth.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.rate=.95;synth.speak(u);}catch(e){}}
+async function lookup(t){
+  try{
+    const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=en&hl=en&dt=t&dt=bd&dt=rm&dj=1&q='+encodeURIComponent(t));
+    if(!r.ok)throw 0;const j=await r.json();
+    const tr=(j.sentences||[]).map(x=>x.trans||'').join('').trim();
+    const tl=(j.sentences||[]).map(x=>x.src_translit||'').join('').trim();
+    const dict=(j.dict||[]).map(d=>({pos:d.pos,terms:(d.terms||[]).slice(0,4),base:d.base_form}));
+    if(tr)return {tr,tl,dict};
+  }catch(e){}
+  if('Translator' in self){trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en'});const tr=await (await trP).translate(t);return {tr,tl:'',dict:[]};}
+  throw new Error('offline');
+}
 $('#trBtn').onclick=()=>{
   const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim().replace(/\s+/g,' ').slice(0,1500);if(!t)return;
   let r=null;try{r=document.getSelection().getRangeAt(0).getBoundingClientRect();}catch(e){}
-  if(!('Translator' in self)){window.open(gtUrl(t),'_blank','noopener');return;}
-  sayBtn.hidden=true;
-  $$('.npop').forEach(x=>x.remove());
-  const p=document.createElement('div');p.className='npop trpop';
-  p.innerHTML=`<div class="trsrc">${esc(t.length>160?t.slice(0,160)+'…':t)}</div><div class="nptext" id="trout"><span class="muted">Translating…</span></div><div class="row-btns"><a class="btn sm ghost" href="${gtUrl(t)}" target="_blank" rel="noopener">Google Translate ↗</a><button class="btn sm ghost" data-a="x">✕</button></div>`;
+  sayBtn.hidden=true;$$('.npop,.gdict').forEach(x=>x.remove());
+  const short=t.split(' ').length<=3;
+  const p=document.createElement('div');p.className='gdict';
+  p.innerHTML=`<button class="gx" title="Close">×</button><div class="glang">German</div>
+    <div class="gw"><button class="gsp" data-s="de" title="Listen">🔊</button><span class="gword">${esc(t.length>140?t.slice(0,140)+'…':t)}</span></div><div class="gtl" id="gtl"></div>
+    <div class="glang">English</div><div class="gw"><button class="gsp" data-s="en" title="Listen" hidden>🔊</button><span class="gword gtr" id="gtr"><span class="gload">Translating…</span></span></div>
+    <div class="gdl" id="gdl"></div>
+    <div class="gfoot"><span>Google Translate</span><a href="${gtUrl(t)}" target="_blank" rel="noopener">MORE »</a></div><i class="garrow"></i>`;
   document.body.appendChild(p);
-  const top=r?r.bottom+window.scrollY+8:window.scrollY+120,left=r?r.left+window.scrollX:16;
-  p.style.top=top+'px';p.style.left=Math.max(8,Math.min(left,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
-  p.onclick=e=>{if(e.target.dataset.a==='x')p.remove();};
-  (trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en',monitor(m){m.addEventListener('downloadprogress',e=>{const o=$('#trout');if(o&&e.loaded<1)o.innerHTML=`<span class="muted">First time only: Chrome is downloading its German→English translator… ${Math.round(e.loaded*100)}%</span>`;});}})).then(tr=>tr.translate(t)).then(out=>{const o=$('#trout',p);if(o)o.textContent=out;})
-    .catch(()=>{trP=null;const o=$('#trout',p);if(o)o.innerHTML='<span class="muted">The built-in translator is not ready on this device. Use Google Translate:</span>';});
+  const W=document.documentElement.clientWidth,pw=p.offsetWidth;
+  const cx=r?r.left+r.width/2:W/2;let left=Math.max(8,Math.min(cx-pw/2,W-pw-8));
+  p.style.left=(left+window.scrollX)+'px';
+  const below=!r||r.top<p.offsetHeight+80;
+  const place=()=>{p.style.top=(below?(r?r.bottom:100)+window.scrollY+12:(r.top+window.scrollY-p.offsetHeight-12))+'px';};
+  p.classList.toggle('below',below);p.querySelector('.garrow').style.left=Math.max(14,Math.min(cx-left-8,pw-30))+'px';place();
+  let res=null;
+  p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('gx'))p.remove();if(b.dataset.s==='de')say(t);if(b.dataset.s==='en'&&res)sayEN(res.tr);};
+  lookup(t).then(x=>{res=x;$('#gtr',p).textContent=x.tr;p.querySelector('[data-s="en"]').hidden=false;
+      if(x.tl&&short)$('#gtl',p).textContent=x.tl;
+      if(x.dict.length)$('#gdl',p).innerHTML=x.dict.map(d=>`<div class="gd"><i>${esc(d.pos)}</i><span>${esc(d.terms.join(', '))}</span></div>`).join('')+(x.dict[0].base&&x.dict[0].base.toLowerCase()!==t.toLowerCase()?`<div class="gbase">from <b>${esc(x.dict[0].base)}</b></div>`:'');
+      place();})
+    .catch(()=>{$('#gtr',p).innerHTML='<span class="gload">No connection. Open Google Translate below.</span>';});
 };
+document.addEventListener('mousedown',e=>{if(!e.target.closest('.gdict,#selbar'))$$('.gdict').forEach(x=>x.remove());});
 $('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;noteEditor({quote:t.replace(/\s+/g,' ').slice(0,400)});};
 const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 

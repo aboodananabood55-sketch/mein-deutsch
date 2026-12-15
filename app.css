@@ -344,3 +344,23 @@ mark.nmark.flash2{animation:flash 2s ease}
 .trsrc{font-size:.82rem;color:var(--muted);font-style:italic}
 .trpop .nptext{font-size:1.05rem;font-weight:600;color:var(--ink)}
 @media(max-width:480px){.selbar .saybtn{padding:7px 10px;font-size:.8rem}}
+/* ---- Google-dictionary-style translate bubble ---- */
+.gdict{position:absolute;z-index:65;width:290px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #c9c9c9;border-radius:4px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:14px 18px 10px;font-family:Arial,Helvetica,sans-serif;color:#222;box-sizing:border-box}
+.gdict .gx{position:absolute;top:6px;right:8px;border:0;background:none;font-size:20px;color:#999;cursor:pointer;line-height:1}
+.gdict .glang{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#777;margin:8px 0 4px}
+.gdict .glang:first-of-type{display:inline-block;margin:0 0 6px;padding:4px 8px;border:1px solid #ccc;background:#f3f3f3;text-transform:none;font-size:13px;color:#333;letter-spacing:0;border-radius:2px}
+.gdict .gw{display:flex;gap:8px;align-items:flex-start}
+.gdict .gsp{border:0;background:none;cursor:pointer;font-size:15px;padding:2px 0;opacity:.7;flex:none}
+.gdict .gsp:hover{opacity:1}
+.gdict .gword{font-size:21px;line-height:1.25;word-break:break-word}
+.gdict .gtr{font-size:21px}
+.gdict .gtl{font-size:13px;color:#666;margin:2px 0 4px 25px;min-height:2px}
+.gdict .gload{font-size:13px;color:#888}
+.gdict .gdl{margin:8px 0 2px}
+.gdict .gd{display:flex;gap:14px;font-size:14px;margin:4px 0}
+.gdict .gd i{color:#777;min-width:52px}
+.gdict .gbase{font-size:12px;color:#777;margin-top:4px}
+.gdict .gfoot{display:flex;justify-content:space-between;margin-top:12px;padding-top:8px;border-top:1px solid #eee;font-size:11px;color:#999;text-transform:uppercase}
+.gdict .gfoot a{color:#999;text-decoration:none}.gdict .gfoot a:hover{color:#1a73e8}
+.gdict .garrow{position:absolute;bottom:-9px;width:16px;height:16px;background:#fff;border-right:1px solid #c9c9c9;border-bottom:1px solid #c9c9c9;transform:rotate(45deg)}
+.gdict.below .garrow{bottom:auto;top:-9px;border:0;border-left:1px solid #c9c9c9;border-top:1px solid #c9c9c9}
