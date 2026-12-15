@@ -7,10 +7,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 /* ---------- storage (best effort) ---------- */
 const KEY='mein-deutsch-v1';
-let ST={done:{},known:{},queue:[],cat:'All',qs:{}};
+let ST={done:{},known:{},queue:[],cat:'All',qs:{},notes:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)ST=Object.assign(ST,s);}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known,qs:ST.qs});};
-window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);const q=Object.assign({},d.qs||{});Object.entries(ST.qs||{}).forEach(([k,v])=>{if(!q[k]||(v.t||0)>=(q[k].t||0))q[k]=v;});ST.qs=q;try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known,qs:ST.qs,notes:ST.notes});};
+window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);const q=Object.assign({},d.qs||{});Object.entries(ST.qs||{}).forEach(([k,v])=>{if(!q[k]||(v.t||0)>=(q[k].t||0))q[k]=v;});ST.qs=q;const nn=Object.assign({},d.notes||{});Object.entries(ST.notes||{}).forEach(([k,v])=>{if(!nn[k]||(v.u||0)>=(nn[k].u||0))nn[k]=v;});ST.notes=nn;try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
 
 /* ---------- speech ---------- */
 const synth=window.speechSynthesis||null;
@@ -52,18 +52,20 @@ function next(){
   try{synth.speak(u);}catch(e){}
 }
 const say=(t,el)=>sayList([[cleanSay(t),el]]);
-function cleanSay(t){return String(t).replace(/\s+/g,' ').replace(/[✗✓→←↑•▸▾]/g,' ').replace(/\(([^)]*)\)/g,'').trim();}
+function cleanSay(t){return String(t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ').replace(/\s+/g,' ').replace(/[✗✓→←↑•▸▾]/g,' ').replace(/\(([^)]*)\)/g,'').trim();}
 $$('#speed button').forEach(b=>b.onclick=()=>{rate=+b.dataset.r;$$('#speed button').forEach(x=>x.classList.toggle('on',x===b));});
 $('#stopBtn').onclick=stop;
-/* select any text → speak */
-const sayBtn=$('#sayBtn');
+/* select any text → speak or add a note */
+const sayBtn=$('#selbar');
+let selSnap=null;
 document.addEventListener('selectionchange',()=>{
   const sel=document.getSelection();const t=sel?sel.toString().trim():'';
-  if(!t||t.length>600){sayBtn.hidden=true;return;}
-  try{const r=sel.getRangeAt(0).getBoundingClientRect();sayBtn.style.left=Math.max(8,r.left+window.scrollX)+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
+  if(!t||t.length>600||!sel.rangeCount||(sel.anchorNode&&sel.anchorNode.parentElement&&sel.anchorNode.parentElement.closest('.nmodal,.npop,#selbar'))){sayBtn.hidden=true;return;}
+  try{const r=sel.getRangeAt(0).getBoundingClientRect();selSnap={text:t};sayBtn.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-230))+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
 });
 sayBtn.addEventListener('mousedown',e=>e.preventDefault());
-sayBtn.onclick=()=>{const t=document.getSelection().toString();if(t)say(t);};
+$('#sayBtn').onclick=()=>{const t=document.getSelection().toString()||(selSnap&&selSnap.text);if(t)say(t);};
+$('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;noteEditor({quote:t.replace(/\s+/g,' ').slice(0,400)});};
 const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 
 /* ---------- data helpers ---------- */
@@ -83,8 +85,8 @@ function route(){
   const h=(location.hash||'#home').slice(1).replace(/^\//,'')||'home';const parts=h.split('-');
   $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
   $('#menu').classList.remove('open');
-  const v={home,learn,practice,read,sounds,cards,exam,links,about,a12,quiz}[parts[0]]||home;
-  app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));tagSpeak(app);sideToggle();backBar();if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
+  const v={home,learn,practice,read,sounds,cards,exam,links,about,a12,quiz,notes}[parts[0]]||home;
+  app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));tagSpeak(app);sideToggle();backBar();try{applyNotes();}catch(e){}if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 function sideToggle(){const sd=$('.side',app);if(!sd)return;const cur=$('a.on',sd);
@@ -505,7 +507,7 @@ function quizRun(){
   const B=bank(),qs=s.ids.map(id=>B.find(q=>q.id===id)).filter(Boolean);
   if(s.i>=qs.length)return quizEnd(s,qs);
   const q=qs[s.i],sk=SK[q.sk],ord=s.ord[s.i],done=s.ans[s.i];
-  const opts=q.o?ord.map(k=>({k,t:q.o[k]})):null;
+  const opts=q.o?ord.map(k=>({k,t:q.o[k]})):null;setTimeout(()=>{try{applyNotes();}catch(e){}},0);
   const stem=esc(q.q).replace(/___/g,'<span class="qgap">&nbsp;</span>');
   app.innerHTML=`<div class="qtop"><a href="#quiz" class="muted">✕ End</a><div class="bar" style="flex:1;margin:0"><i style="width:${Math.round(s.i/qs.length*100)}%"></i></div><b style="font:600 .85rem var(--mono)">${s.i+1} / ${qs.length}</b></div>
   <section class="panel qcard"><div class="qmeta"><span>${esc(sk.label)}</span><span>${sk.lvl}</span><span>${'●'.repeat(q.d)}${'○'.repeat(3-q.d)}</span></div>
@@ -555,6 +557,86 @@ function quizEnd(s,qs){
 
 
 
+
+/* ---------- NOTES: select text anywhere → 📝 Note; pinned in place; list in #notes ---------- */
+const notesAll=()=>Object.values(ST.notes||{}).filter(n=>!n.del);
+function pageCtx(){
+  const h=location.hash||'#home';
+  if(h.startsWith('#quiz-run')){const s=sess();const q=s&&bank().find(x=>x.id===s.ids[s.i]);if(q)return {route:'#quiz-run',qid:q.id,label:'Quiz · '+SK[q.sk].label+': '+q.q};}
+  const h1=$('#app h1'),cr=$('#app .crumbs');
+  return {route:h,label:((cr?cr.textContent.replace(/\s+/g,' ').trim()+' · ':'')+(h1?h1.textContent.trim():'Home')).slice(0,140)};
+}
+function noteEditor(n){
+  const isNew=!n.id;const ctx=isNew?pageCtx():null;
+  const m=document.createElement('div');m.className='nmodal';
+  m.innerHTML=`<div class="nbox"><b>${isNew?'📝 New note':'✎ Edit note'}</b>${n.quote?`<blockquote>${esc(n.quote)}</blockquote>`:''}
+    <textarea id="ntext" rows="5" placeholder="Write your note…">${esc(n.text||'')}</textarea>
+    <div class="row-btns"><button class="btn" id="nsave">Save</button><button class="btn ghost" id="ncancel">Cancel</button>${isNew?'':'<button class="btn ghost danger" id="ndel">Delete</button>'}</div></div>`;
+  document.body.appendChild(m);const ta=$('#ntext',m);setTimeout(()=>ta.focus(),30);
+  const close=()=>m.remove();
+  m.onclick=e=>{if(e.target===m)close();};$('#ncancel',m).onclick=close;
+  $('#nsave',m).onclick=()=>{const text=ta.value.trim();if(!text){ta.focus();return;}
+    ST.notes=ST.notes||{};const now=Date.now();
+    if(isNew){const id='n'+now.toString(36)+Math.random().toString(36).slice(2,6);ST.notes[id]={id,quote:n.quote,text,t:now,u:now,...ctx};}
+    else Object.assign(ST.notes[n.id],{text,u:now});
+    save();close();try{document.getSelection().removeAllRanges();}catch(e){}applyNotes();if(location.hash==='#notes')route();};
+  const d=$('#ndel',m);if(d)d.onclick=()=>{delNote(n.id);close();};
+}
+function delNote(id){if(!ST.notes||!ST.notes[id])return;ST.notes[id]={id,del:true,u:Date.now()};save();applyNotes();if(location.hash==='#notes')route();}
+function applyNotes(){
+  $$('.npop').forEach(x=>x.remove());
+  const ctx=pageCtx();
+  const mine=notesAll().filter(n=>n.route===ctx.route&&(!n.qid||n.qid===ctx.qid));
+  if(!mine.length)return;
+  // text index of #app, whitespace-collapsed
+  const nodes=[];const w=document.createTreeWalker(app,NodeFilter.SHOW_TEXT,{acceptNode:t=>t.parentElement.closest('script,style,textarea,.nmark,.npin,.qtop')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  let txt='',map=[];let tn;
+  while(tn=w.nextNode()){const v=tn.nodeValue;for(let i=0;i<v.length;i++){const ch=/\s/.test(v[i])?' ':v[i];if(ch===' '&&txt.endsWith(' '))continue;txt+=ch;map.push([tn,i]);}nodes.push(tn);}
+  mine.forEach(n=>{
+    const q=n.quote.replace(/\s+/g,' ').trim();let at=txt.indexOf(q);
+    if(at<0)at=txt.toLowerCase().indexOf(q.toLowerCase());
+    if(at<0){orphanPin(n);return;}
+    const start=map[at],end=map[at+q.length-1];if(!start||!end){orphanPin(n);return;}
+    // wrap every text node piece between start and end
+    const pieces=[];let on=false;
+    for(const t of nodes){if(t===start[0])on=true;if(on)pieces.push(t);if(t===end[0])break;}
+    let last=null;
+    pieces.forEach(t=>{let a=t===start[0]?start[1]:0,b=t===end[0]?end[1]+1:t.nodeValue.length;if(b<=a)return;
+      const r=document.createRange();r.setStart(t,a);r.setEnd(t,b);const mk=document.createElement('mark');mk.className='nmark';mk.dataset.nid=n.id;try{r.surroundContents(mk);last=mk;}catch(e){}});
+    if(last){const pin=document.createElement('button');pin.className='npin';pin.dataset.nid=n.id;pin.title='Your note';pin.textContent='📝';last.after(pin);}
+  });
+  let j=null;try{j=sessionStorage.getItem('md-jumpnote');}catch(e){}
+  if(j){try{sessionStorage.removeItem('md-jumpnote');}catch(e){}const mk=$(`.nmark[data-nid="${j}"]`)||$(`.npin[data-nid="${j}"]`);
+    if(mk)setTimeout(()=>{mk.scrollIntoView({block:'center'});$$(`.nmark[data-nid="${j}"]`).forEach(x=>x.classList.add('flash2'));showNotePop(j,mk);},120);}
+}
+function orphanPin(n){
+  let box=$('#orphans');if(!box){box=document.createElement('div');box.id='orphans';box.className='panel orphans';box.innerHTML='<b>📝 Notes on this page</b>';app.prepend(box);}
+  const b=document.createElement('button');b.className='npin wide';b.dataset.nid=n.id;b.textContent='📝 '+n.quote.slice(0,60);box.appendChild(b);
+}
+function showNotePop(id,anchor){
+  $$('.npop').forEach(x=>x.remove());const n=ST.notes&&ST.notes[id];if(!n||n.del)return;
+  const p=document.createElement('div');p.className='npop';
+  p.innerHTML=`<div class="nptext">${esc(n.text).replace(/\n/g,'<br>')}</div><div class="npmeta">${new Date(n.u||n.t).toLocaleDateString()}</div><div class="row-btns"><button class="btn sm ghost" data-a="edit">✎ Edit</button><button class="btn sm ghost danger" data-a="del">Delete</button><button class="btn sm ghost" data-a="x">✕</button></div>`;
+  document.body.appendChild(p);
+  const r=anchor.getBoundingClientRect();p.style.top=(r.bottom+window.scrollY+6)+'px';p.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
+  p.onclick=e=>{const a=e.target.dataset.a;if(a==='x')p.remove();if(a==='edit'){p.remove();noteEditor(n);}if(a==='del'){p.remove();delNote(id);}};
+}
+document.addEventListener('click',e=>{const m=e.target.closest('.nmark,.npin');if(m){if(document.getSelection().toString())return;e.preventDefault();e.stopPropagation();showNotePop(m.dataset.nid,m);return;}
+  if(!e.target.closest('.npop'))$$('.npop').forEach(x=>x.remove());},true);
+function notes(){
+  const all=notesAll().sort((a,b)=>(b.u||b.t)-(a.u||a.t));
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">My notes</span><h1>📝 My notes</h1><p>Select any text on the site and press <b>📝 Note</b>. Your notes stay on your account and show as a small 📝 where you wrote them.</p>
+    ${all.length?`<input id="nq" class="nsearch" type="search" placeholder="Search your notes…">`:''}</div>
+    ${all.length?`<div class="nlist">${all.map(n=>`<article class="ncard" data-id="${n.id}"><blockquote>${esc(n.quote||'')}</blockquote><div class="nbody">${esc(n.text).replace(/\n/g,'<br>')}</div>
+      <div class="nfoot"><span class="muted">${esc(n.label||n.route)} · ${new Date(n.u||n.t).toLocaleDateString()}</span><div class="row-btns"><button class="btn sm" data-go="${n.id}">↗ Go there</button><button class="btn sm ghost" data-ed="${n.id}">✎</button><button class="btn sm ghost danger" data-dl="${n.id}">🗑</button></div></div></article>`).join('')}</div>`
+      :'<section class="panel"><p>No notes yet. Select a word or a sentence anywhere (a rule, a question, a reading text) and press <b>📝 Note</b>.</p></section>'}`;
+  $$('[data-go]').forEach(b=>b.onclick=()=>{const n=ST.notes[b.dataset.go];try{sessionStorage.setItem('md-jumpnote',n.id);}catch(e){}
+    if(n.qid){startQuiz('list',n.qid,1);}else{if(location.hash===n.route)route();else location.hash=n.route;}});
+  $$('[data-ed]').forEach(b=>b.onclick=()=>noteEditor(ST.notes[b.dataset.ed]));
+  $$('[data-dl]').forEach(b=>b.onclick=()=>delNote(b.dataset.dl));
+  const q=$('#nq');if(q)q.oninput=()=>{const v=q.value.toLowerCase();$$('.ncard').forEach(c=>c.hidden=!!v&&!c.textContent.toLowerCase().includes(v));};
+}
+
 /* ---------- make every German table cell tappable (one rule for the whole site) ---------- */
 const EN_W=new Set('the of to is are and with for you your it its this that these those when after before always only at on by from or be my his her we they what how every like mostly sometimes which very too not one two three time day first then than can do does just each stem ending verb noun means mean said say word words letter letters sound sounds long short change changes same other there here has have had small big start end middle part used use usually page see who whose where why your yourself after into without but please thank thanks morning evening night week year months month days hours hour minutes father mother son daughter brother sister man woman child children parents grandpa grandma dog mouse husband wife'.split(' '));
 const DE_W=new Set('der die das den dem des ein eine einen einem einer kein keine keinen mein meine meinen dein sein ihr unser euer ich du er es wir sie ist sind bin bist hat habe hast haben nicht und oder aber mit zu zum zur nach bei beim von vom aus am um im ins für auf wie was wo wer wann woher wohin gern sehr auch noch schon heute morgen uhr euro bitte danke ja nein hallo guten tag abend nacht kommt kommen geht gehen macht machen kann muss will möchte hätte gibt'.split(' '));
@@ -568,6 +650,8 @@ function langScore(t){
 }
 const germanCell=x=>x.en===0||x.de>=2*x.en+1;
 function tagSpeak(root){
+  const SP=window.SPEAK||{};
+  $$('td:not(.say),th:not(.say),.excard .ans ol:not(.whyl) li:not(.say)',root).forEach(c=>{if(c.closest('.tstamps')||c.querySelector('input,textarea'))return;const k=c.textContent.trim().replace(/\s+/g,' ');if(SP[k]){c.classList.add('say');c.dataset.speak=SP[k].join(' ¦ ');}});
   $$('td.de',root).forEach(c=>c.classList.add('say'));
   $$('.excard .ans ol:not(.whyl) li, .excard .ans .letter p',root).forEach(li=>{const x=li.textContent.trim(),v=langScore(x);if(x.length>=3&&!li.querySelector('input,textarea,a')&&germanCell(v)&&!/^[A-Z](\s|$)/.test(x))li.classList.add('say');});
   $$('table',root).forEach(tb=>{
@@ -591,7 +675,7 @@ function tagSpeak(root){
     });
   });
 }
-document.addEventListener('click',e=>{const c=e.target.closest('td.say,th.say,li.say,p.say');if(!c||document.getSelection().toString())return;say(c.textContent,c);});
+document.addEventListener('click',e=>{const c=e.target.closest('td.say,th.say,li.say,p.say');if(!c||document.getSelection().toString())return;if(c.dataset.speak){sayList(c.dataset.speak.split(' ¦ ').map(x=>[x,c]));return;}say(c.textContent,c);});
 
 /* ---------- on-screen German keys (ä ö ü ß) for any text box ---------- */
 (function(){

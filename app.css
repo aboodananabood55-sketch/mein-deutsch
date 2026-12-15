@@ -316,3 +316,26 @@ td.say.speaking,th.say.speaking{background:#ffce00!important}
 li.say,p.say{cursor:pointer;border-radius:4px}
 li.say:hover,p.say:hover{background:#fff8d6}
 li.say.speaking,p.say.speaking{background:#ffce00}
+/* ---- selection toolbar + notes ---- */
+.selbar{position:absolute;z-index:40;display:flex;gap:6px}
+.selbar[hidden]{display:none}
+.selbar .saybtn{position:static}
+.notebtn{background:var(--ink)!important}
+mark.nmark{background:#fff1a8;color:inherit;border-bottom:2px solid #e0b400;padding:0 1px;cursor:pointer;border-radius:2px}
+mark.nmark.flash2{animation:flash 2s ease}
+.npin{border:0;background:#ffce00;border-radius:6px;font-size:.72rem;line-height:1;padding:2px 4px;margin-left:3px;cursor:pointer;vertical-align:super}
+.npin.wide{font-size:.8rem;padding:5px 9px;margin:4px 6px 0 0;vertical-align:middle}
+.orphans{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.npop{position:absolute;z-index:60;background:#fff;border:1px solid var(--line);border-left:4px solid #ffce00;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px 14px;max-width:320px;display:flex;flex-direction:column;gap:6px}
+.nptext{font-size:.95rem;white-space:normal}.npmeta{font:500 .72rem var(--mono);color:var(--muted)}
+.nmodal{position:fixed;inset:0;background:rgba(15,25,45,.5);z-index:70;display:flex;align-items:center;justify-content:center;padding:16px}
+.nbox{background:#fff;border-radius:16px;padding:18px;max-width:460px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.25);box-sizing:border-box}
+.nbox blockquote,.ncard blockquote{margin:0;border-left:3px solid #ffce00;background:#fffbe6;padding:6px 10px;border-radius:6px;font-style:italic;color:#4a4a4a;max-height:6em;overflow:hidden}
+.nbox textarea{font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:10px;resize:vertical;min-height:90px}
+.btn.danger{color:#b42318;border-color:#f3b9b4}
+.nsearch{margin-top:10px;font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;max-width:420px;width:100%;box-sizing:border-box}
+.nlist{display:flex;flex-direction:column;gap:10px}
+.ncard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.nbody{font-size:1rem}
+.nfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.nfoot .muted{font-size:.8rem}
+@media(min-width:821px){nav a{padding:7px 8px;font-size:.9rem}.nav>.in{gap:10px}}
