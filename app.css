@@ -300,3 +300,12 @@ section.flash{animation:flash 1.8s ease}
 .todo{display:flex;flex-direction:column;gap:4px;border-left:4px solid var(--ink);margin-bottom:14px}
 .todo .tag{font:700 .7rem var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 @media(max-width:760px){.recs{grid-template-columns:1fr}.qstats{grid-template-columns:repeat(2,1fr)}.qopts{grid-template-columns:1fr}.skrow{grid-template-columns:1fr auto;}.skrow .bar.sk{grid-column:1/-1;order:3}.skrow .skbtn{grid-row:1/3;grid-column:2}.skrow .stchip{grid-column:1;justify-self:start}.qstem{font-size:1.15rem}}
+/* ---- German keys ---- */
+#dekeys{position:fixed;left:50%;transform:translateX(-50%);bottom:68px;z-index:45;display:flex;align-items:center;gap:6px;background:var(--ink);padding:7px 9px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#dekeys[hidden]{display:none}
+#dekeys .dk-l{font:700 .66rem var(--mono);color:#c8d4ea;text-transform:uppercase;letter-spacing:.06em;padding:0 4px}
+#dekeys button{min-width:42px;height:40px;border:0;border-radius:9px;background:#fff;color:var(--ink);font:700 1.15rem var(--body);cursor:pointer}
+#dekeys button:active{transform:translateY(1px);background:#ffce00}
+#dekeys .dk-sh{background:rgba(255,255,255,.15);color:#fff}
+#dekeys .dk-sh.on{background:#ffce00;color:#111}
+#dekeys:not([hidden]) ~ #backbar{bottom:126px}

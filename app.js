@@ -534,6 +534,26 @@ function quizEnd(s,qs){
   $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
 }
 
+
+/* ---------- on-screen German keys (ä ö ü ß) for any text box ---------- */
+(function(){
+  const bar=document.createElement('div');bar.id='dekeys';bar.hidden=true;
+  let caps=false,target=null;
+  const draw=()=>{bar.innerHTML=`<span class="dk-l">Deutsch</span>${(caps?['Ä','Ö','Ü','ẞ']:['ä','ö','ü','ß']).map(c=>`<button type="button" data-c="${c==='ẞ'?'ß':c}">${c}</button>`).join('')}<button type="button" class="dk-sh ${caps?'on':''}" data-sh="1" title="Capital letters">⇧</button>`;};
+  draw();document.body.appendChild(bar);
+  const ok=el=>el&&((el.tagName==='INPUT'&&(el.type==='text'||el.type==='search'||!el.type))||el.tagName==='TEXTAREA')&&!el.closest('.acct-box');
+  document.addEventListener('focusin',e=>{if(ok(e.target)){target=e.target;bar.hidden=false;}});
+  document.addEventListener('focusout',()=>setTimeout(()=>{if(!ok(document.activeElement)){bar.hidden=true;target=null;}},120));
+  bar.addEventListener('pointerdown',e=>e.preventDefault());
+  bar.addEventListener('mousedown',e=>e.preventDefault());
+  bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!target)return;
+    if(b.dataset.sh){caps=!caps;draw();return;}
+    const c=b.dataset.c,el=target;if(el.disabled||el.readOnly)return;
+    const st=el.selectionStart??el.value.length,en=el.selectionEnd??el.value.length;
+    el.setRangeText(c,st,en,'end');el.dispatchEvent(new Event('input',{bubbles:true}));el.focus();
+    if(caps){caps=false;draw();}});
+})();
+
 /* ---------- LINKS & ABOUT ---------- */
 function links(){
   app.innerHTML=`<div class="pagehead"><span class="crumbs">Links</span><h1>Links</h1><p>Hand-picked free resources that match what we covered.</p></div>
