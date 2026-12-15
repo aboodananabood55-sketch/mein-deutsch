@@ -38,13 +38,13 @@ $('#a-up').onclick=()=>auth.createUserWithEmailAndPassword($('#a-mail').value.tr
 $('#a-reset').onclick=()=>{const m=$('#a-mail').value.trim();if(!m){msg('Type your email first, then press "Forgot password?".');return;}auth.sendPasswordResetEmail(m).then(()=>msg('A reset link was sent to '+m+'.')).catch(e=>msg(nice(e)));};
 $('#g-in').onclick=()=>{const p=new firebase.auth.GoogleAuthProvider();auth.signInWithPopup(p).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-environment')auth.signInWithRedirect(p);else msg(nice(e));});};
 $('#a-out').onclick=()=>auth.signOut();
-window.cloudSave=function(data){if(!user)return;clearTimeout(timer);timer=setTimeout(()=>{db.collection('users').doc(user.uid).set({done:data.done,known:data.known,updated:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).then(()=>{$('#a-sync').textContent='☁ Saved '+new Date().toLocaleTimeString();}).catch(()=>{$('#a-sync').textContent='⚠ Could not save right now; it stays on this device.';});},1200);};
+window.cloudSave=function(data){if(!user)return;clearTimeout(timer);timer=setTimeout(()=>{db.collection('users').doc(user.uid).set({done:data.done,known:data.known,qs:data.qs||{},updated:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}).then(()=>{$('#a-sync').textContent='☁ Saved '+new Date().toLocaleTimeString();}).catch(()=>{$('#a-sync').textContent='⚠ Could not save right now; it stays on this device.';});},1200);};
 auth.onAuthStateChanged(async u=>{
   user=u;
   if(!u){btn.textContent='Anmelden';btn.classList.remove('in');$('#acct-out').hidden=false;$('#acct-in').hidden=true;return;}
   btn.textContent='☁ '+(u.displayName?u.displayName.split(' ')[0]:u.email.split('@')[0]);btn.classList.add('in');
   $('#acct-out').hidden=true;$('#acct-in').hidden=false;$('#a-who').textContent='Signed in as '+(u.email||u.displayName);msg('');
-  try{const snap=await db.collection('users').doc(u.uid).get();if(snap.exists)window.MD.merge(snap.data());const st=window.MD.get();window.cloudSave({done:st.done,known:st.known});window.MD.rerender();}catch(e){$('#a-sync').textContent='⚠ Could not load your saved progress right now.';}
+  try{const snap=await db.collection('users').doc(u.uid).get();if(snap.exists)window.MD.merge(snap.data());const st=window.MD.get();window.cloudSave({done:st.done,known:st.known,qs:st.qs});window.MD.rerender();}catch(e){$('#a-sync').textContent='⚠ Could not load your saved progress right now.';}
   setTimeout(close,600);
 });
 })();

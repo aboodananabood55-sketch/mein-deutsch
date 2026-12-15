@@ -7,10 +7,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 /* ---------- storage (best effort) ---------- */
 const KEY='mein-deutsch-v1';
-let ST={done:{},known:{},queue:[],cat:'All'};
+let ST={done:{},known:{},queue:[],cat:'All',qs:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)ST=Object.assign(ST,s);}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known});};
-window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known,qs:ST.qs});};
+window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);const q=Object.assign({},d.qs||{});Object.entries(ST.qs||{}).forEach(([k,v])=>{if(!q[k]||(v.t||0)>=(q[k].t||0))q[k]=v;});ST.qs=q;try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
 
 /* ---------- speech ---------- */
 const synth=window.speechSynthesis||null;
@@ -64,8 +64,8 @@ function route(){
   const h=(location.hash||'#home').slice(1).replace(/^\//,'')||'home';const parts=h.split('-');
   $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
   $('#menu').classList.remove('open');
-  const v={home,learn,practice,read,sounds,cards,exam,links,about,a12}[parts[0]]||home;
-  app.innerHTML='';v(parts.slice(1));sideToggle();window.scrollTo(0,0);
+  const v={home,learn,practice,read,sounds,cards,exam,links,about,a12,quiz}[parts[0]]||home;
+  app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));sideToggle();backBar();if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 function sideToggle(){const sd=$('.side',app);if(!sd)return;const cur=$('a.on',sd);
@@ -91,7 +91,9 @@ function home(){
     </div>
   </section>
   ${A12L.length?`<a class="a12banner" href="#a12-${A12L[A12L.length-1].id}"><span class="tag">A1.2 · Neu</span><b>Lektion ${+A12L[A12L.length-1].id}: ${A12L[A12L.length-1].title}</b><span>${A12L[A12L.length-1].date} · ${A12L[A12L.length-1].pages} →</span></a>`:''}
+  ${(()=>{const r=recs(1)[0];return r?`<section class="panel todo"><span class="tag">🎯 Next for you</span><b>${esc(r.s.label)}</b><span class="muted">${skReason(r.s,r.x)}</span><div class="row-btns"><a class="btn sm" href="#quiz">Smart Quiz</a><a class="btn sm ghost" href="${readHref(r.s)}">📖 Read</a></div></section>`:'';})()}
   <div class="tiles">
+    ${tile('#quiz','🎯','Quiz',bank().length+' questions · see your progress and what to review')}
     ${tile('#learn','📘','Lernen','Every topic, by subject, from sounds to war / hatte.')}
     ${tile('#practice','✏️','Üben','Exercises with answers and short explanations.',ex.length?done/ex.length:0)}
     ${tile('#read','📖','Lesen & Hören','Short texts read aloud sentence by sentence.')}
@@ -122,6 +124,7 @@ function learn(a){
       <div class="pager">${i>0?`<a class="btn ghost" href="#learn-${L[i-1].num}">← ${strip(L[i-1].title)}</a>`:'<span></span>'}${i<L.length-1?`<a class="btn" href="#learn-${L[i+1].num}">${strip(L[i+1].title)} →</a>`:''}</div>
     </div></div>`;
   $$('[data-jump]').forEach(x=>x.onclick=()=>$('#sec-'+x.dataset.jump).scrollIntoView({behavior:'smooth',block:'start'}));
+  if(a[1]!=null&&$('#sec-'+a[1])){const sec=$('#sec-'+a[1]);setTimeout(()=>{sec.scrollIntoView({block:'start'});window.scrollBy(0,-70);sec.classList.add('flash');setTimeout(()=>sec.classList.remove('flash'),1800);},60);}
   $$('.learn td.de, .learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
 }
 
@@ -137,6 +140,7 @@ function practice(a){
     <span class="sh">Other set</span>${Object.keys(P).filter(s=>s!==set).map(s=>`<a href="#practice-${s}-${P[s][0].num}"><span class="n">→</span>${SETS[s].name}</a>`).join('')}</aside>
     <div style="display:flex;flex-direction:column;gap:14px">
       <div class="pagehead"><span class="crumbs"><a href="#practice">Üben</a> / ${SETS[set].name} / ${u.num}</span><h1>${u.title}</h1><p>${esc(u.sub)} · ${u.ex.length} exercises</p>
+      ${(()=>{const lt=Object.entries(LINKMAP).filter(([t,arr])=>arr.some(([s2,u2])=>s2===set&&u2===u.num)).map(([t])=>L.find(x=>x.num===t)).filter(Boolean);return lt.length?`<div class="row-btns">${lt.map(t=>`<a class="chip" href="#learn-${t.num}">📖 Explanation: ${t.title}</a>`).join('')}</div>`:'';})()}
       <div class="row-btns"><button class="btn sm ghost" id="openAll">Show all answers</button><button class="btn sm ghost" id="closeAll">Hide all answers</button></div></div>
       <div class="exlist">${u.ex.map(e=>exCard(set,e)).join('')}</div>
       <div class="pager">${ui>0?`<a class="btn ghost" href="#practice-${set}-${units[ui-1].num}">← ${strip(units[ui-1].title)}</a>`:'<span></span>'}${ui<units.length-1?`<a class="btn" href="#practice-${set}-${units[ui+1].num}">${strip(units[ui+1].title)} →</a>`:''}</div>
@@ -259,7 +263,7 @@ function mcqPool(){
   allEx().filter(e=>e.key&&e.key.length).forEach(e=>{
     const d=document.createElement('div');d.innerHTML=e.body.replace(/<span class="blank"><\/span>/g,'_____');const a=document.createElement('div');a.innerHTML=e.ans;
     const why=$$('ol.whyl li',a).map(li=>li.textContent);
-    $$('.mcq > div',d).forEach((q,qi)=>{const stem=$('p',q).textContent.replace(/^\d+\.\s*/,'');const opts=$$('.opts span',q).map(s=>s.textContent.replace(/^[a-d]\)\s*/,''));const k='abcd'.indexOf(e.key[qi]);if(k>=0)out.push({stem,opts,k,why:why[qi]||''});});
+    $$('.mcq > div',d).forEach((q,qi)=>{const stem=$('p',q).textContent.replace(/^\d+\.\s*/,'');const opts=$$('.opts span',q).map(s=>s.textContent.replace(/^[a-d]\)\s*/,''));const k='abcd'.indexOf(e.key[qi]);if(k>=0)out.push({stem,opts,k,why:why[qi]||'',n:e.n,qi});});
   });return out;
 }
 function writePool(){return allEx().filter(e=>/<div class="lines">/.test(e.body)&&/Model/.test(e.ans));}
@@ -368,6 +372,166 @@ function miniDeck(box,C,pre){
   $('#fsay').onclick=()=>say(strip($('#fans').innerHTML),$('#fans'));
   $('#fcreset').onclick=()=>{C.forEach((c,i)=>delete ST.known[pre+i]);save();q=shuffle(C.map((c,i)=>i));draw();};
   draw();
+}
+
+
+/* ---------- QUIZ · smart practice + progress map ---------- */
+const QZD=window.QUIZ||{skills:[],q:[],tags:{}};
+const SK={};QZD.skills.forEach(s=>SK[s.id]=s);
+const DAY=864e5,BOXDAYS=[0,1,3,7,16];
+let QB=null;
+function bank(){
+  if(QB)return QB;
+  const old=mcqPool().map(p=>{const id='p'+p.n+'-'+p.qi,sk=QZD.tags[id];if(!sk)return null;
+    const o=[p.opts[p.k],...p.opts.filter((x,j)=>j!==p.k)];return {id,sk,d:1,q:p.stem.replace(/_{3,}/g,'___'),o,x:p.why,old:1};}).filter(Boolean);
+  QB=[...QZD.q,...old].filter(q=>SK[q.sk]);return QB;
+}
+const qrec=id=>(ST.qs||{})[id];
+const isDue=r=>r&&Date.now()-r.t>=BOXDAYS[r.b||0]*DAY;
+function skStat(sk){
+  const qs=bank().filter(q=>q.sk===sk);let n=0,c=0,wrong=0,last=0,m=0,seen=0;
+  qs.forEach(q=>{const r=qrec(q.id);if(!r)return;seen++;n+=r.n;c+=r.c;if(r.l===0)wrong++;last=Math.max(last,r.t);m+=(r.b||0)/4;});
+  const mastery=qs.length?m/qs.length:0,acc=n?c/n:0,days=last?(Date.now()-last)/DAY:null;
+  let st='new';if(n){if(acc<.6&&wrong)st='weak';else if(mastery<.5)st='prog';else if(mastery<.8)st='good';else st='strong';}
+  return {total:qs.length,seen,n,c,wrong,last,mastery,acc,days,st};
+}
+const STLABEL={new:'Not started',weak:'Weak',prog:'In progress',good:'Good',strong:'Strong'};
+const latestLvl=()=>A12L.length?'A1.2':'A1.1';
+function skScore(s,x){
+  const latest=s.lvl==='A1.2'&&s.route.startsWith('a12-'+(A12L.length?A12L[A12L.length-1].id:''))?.6:0;
+  if(!x.n)return s.imp+.2+latest;
+  return s.imp*((1-x.mastery)*.8+(1-x.acc)*1.2)+(x.mastery>=.5?s.imp*Math.min((x.days||0)/14,1)*.6:0)+latest*.5;
+}
+function skReason(s,x){
+  if(!x.n)return `Not started yet${s.imp===3?' · very important for the exam':''}${s.lvl==='A1.2'?' · from your latest lesson':''}`;
+  const r=[];if(x.wrong)r.push(`${x.wrong} question${x.wrong>1?'s':''} wrong last time`);
+  r.push(`${x.c} of ${x.n} answers correct`);
+  if(x.days>=7&&x.mastery>=.5)r.push(`not practised for ${Math.round(x.days)} days`);
+  return r.join(' · ');
+}
+function recs(k=3){return QZD.skills.map(s=>{const x=skStat(s.id);return {s,x,score:skScore(s,x)};}).sort((a,b)=>b.score-a.score).slice(0,k);}
+const readHref=s=>'#'+s.route+(s.sec!=null?'-'+s.sec:'');
+const stars=n=>'★'.repeat(n)+'<span style="opacity:.25">'+'★'.repeat(3-n)+'</span>';
+
+function pickSmart(N){
+  const score={};QZD.skills.forEach(s=>score[s.id]=skScore(s,skStat(s.id)));
+  const pool=bank().map(q=>{const r=qrec(q.id),s=SK[q.sk];let w;
+    if(!r)w=1+s.imp*.7;else if(r.l===0)w=6;else if(isDue(r))w=3+(4-(r.b||0))*.5;else w=.15;
+    return {q,w:w*(1+score[q.sk]/5)};});
+  return weighted(pool,N,Math.max(3,Math.ceil(N/6)));
+}
+function weighted(pool,N,cap){
+  const out=[],per={};pool=pool.slice();
+  while(out.length<N&&pool.length){let tot=pool.reduce((a,p)=>a+p.w,0),r=Math.random()*tot,i=0;
+    for(;i<pool.length;i++){r-=pool[i].w;if(r<=0)break;}i=Math.min(i,pool.length-1);
+    const p=pool.splice(i,1)[0];if((per[p.q.sk]||0)>=cap)continue;per[p.q.sk]=(per[p.q.sk]||0)+1;out.push(p.q);}
+  return out;
+}
+function pickMode(mode,arg,N){
+  const B=bank();
+  if(mode==='smart')return pickSmart(N);
+  if(mode==='mistakes')return B.filter(q=>{const r=qrec(q.id);return r&&r.l===0;}).sort((a,b)=>qrec(b.id).t-qrec(a.id).t).slice(0,N).sort(()=>Math.random()-.5);
+  if(mode==='list')return arg.split('.').map(id=>B.find(q=>q.id===id)).filter(Boolean);
+  if(mode==='skill'){const pool=B.filter(q=>q.sk===arg).map(q=>{const r=qrec(q.id);return {q,w:!r?3:r.l===0?5:isDue(r)?3:1};});return weighted(pool,N,N);}
+  const pool=B.filter(q=>arg==='all'||SK[q.sk].lvl===arg).map(q=>({q,w:1}));return weighted(pool,N,Math.max(3,Math.ceil(N/5)));
+}
+/* session lives in sessionStorage so "Full explanation" → back works */
+const QK='md-quiz';
+const getS=()=>{try{return JSON.parse(sessionStorage.getItem(QK)||'null');}catch(e){return null;}};
+const putS=s=>{try{sessionStorage.setItem(QK,JSON.stringify(s));}catch(e){}window.__qz=s;};
+const sess=()=>getS()||window.__qz||null;
+function startQuiz(mode,arg,N){
+  const qs=pickMode(mode,arg,N);
+  if(!qs.length){alertBox(mode==='mistakes'?'No mistakes saved yet. Do a Smart Quiz first.':'No questions here yet.');return;}
+  putS({mode,arg,ids:qs.map(q=>q.id),ord:qs.map(q=>q.o?[0,1,2,3].sort(()=>Math.random()-.5):null),i:0,ans:[],t:Date.now()});
+  setBack(null);location.hash='#quiz-run';if(location.hash==='#quiz-run')route();
+}
+function alertBox(t){const b=$('#qzmsg');if(b){b.textContent=t;b.hidden=false;}}
+function setBack(v){try{v?sessionStorage.setItem('md-back',JSON.stringify(v)):sessionStorage.removeItem('md-back');}catch(e){}}
+function backBar(){let v=null;try{v=JSON.parse(sessionStorage.getItem('md-back')||'null');}catch(e){}
+  const old=$('#backbar');if(old)old.remove();
+  const s0=sess();if(!v||!s0||s0.i>=s0.ids.length||!/^#(learn|a12)/.test(location.hash))return;
+  const b=document.createElement('a');b.id='backbar';b.className='backbar';b.href=v.href;b.innerHTML=`← ${esc(v.label)}`;document.body.appendChild(b);}
+const norm=s=>String(s).toLowerCase().replace(/ß/g,'ss').replace(/[.!?,;:"„“]/g,'').replace(/\s+/g,' ').trim();
+function fillStem(q,ansText){let parts=ansText.split(/\s*…\s*/).filter(x=>x&&x!=='–');let i=0;
+  return q.q.replace(/\s*\([^)]*\)\s*$/,'').replace(/___/g,()=>parts[i++]||'').replace(/\s+/g,' ').trim();}
+
+function quiz(a){
+  if(a[0]==='run')return quizRun();
+  const all=QZD.skills,B=bank();
+  const tot=Object.values(ST.qs||{}),ans=tot.reduce((x,r)=>x+r.n,0),cor=tot.reduce((x,r)=>x+r.c,0);
+  const stats=all.map(s=>({s,x:skStat(s.id)}));
+  const mist=B.filter(q=>{const r=qrec(q.id);return r&&r.l===0;}).length;
+  const strongN=stats.filter(o=>o.x.st==='strong'||o.x.st==='good').length;
+  const lvl=a[0]==='A1.1'||a[0]==='A1.2'?a[0]:'all';
+  const groups=[...new Set(all.map(s=>s.group))];
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Quiz</span><h1>Quiz · Fortschritt</h1><p>${B.length} questions on ${all.length} skills. The site remembers every answer and shows you what to review.</p>
+    <div class="qstats"><div><b>${ans}</b><span>answers</span></div><div><b>${ans?Math.round(cor/ans*100):0}%</b><span>correct</span></div><div><b>${strongN}/${all.length}</b><span>skills good or strong</span></div><div><b>${mist}</b><span>mistakes to fix</span></div></div></div>
+  <section class="panel smart"><h2>🎯 Smart Quiz</h2><p>Not sure what to study? Start here. It mixes your mistakes, questions due for review, and important skills you haven't tried yet.</p>
+    <div class="row-btns" id="smartN">${[10,20,30].map(n=>`<button class="btn ${n===20?'':'ghost'}" data-n="${n}">${n} questions</button>`).join('')}</div>
+    <div class="row-btns" style="margin-top:8px"><button class="btn sm ghost" id="qMist" ${mist?'':'disabled'}>❌ Only my mistakes (${mist})</button><button class="btn sm ghost" data-rand="A1.1">🎲 Random A1.1</button>${A12L.length?'<button class="btn sm ghost" data-rand="A1.2">🎲 Random A1.2</button>':''}<button class="btn sm ghost" data-rand="all">🎲 Random all</button></div>
+    <p class="muted" id="qzmsg" hidden></p></section>
+  <section class="panel"><h2>📌 Review this now</h2><p class="muted" style="margin:2px 0 10px">Chosen from your mistakes, how important each skill is for the exam, and how long ago you practised it.</p>
+    <div class="recs">${recs(3).map(({s,x})=>`<div class="rec"><span class="stchip st-${x.st}">${STLABEL[x.st]}</span><b>${esc(s.label)}</b><span class="muted">${s.lvl} · importance ${stars(s.imp)}</span><span>${skReason(s,x)}</span><div class="row-btns"><a class="btn sm ghost" href="${readHref(s)}">📖 Read</a><button class="btn sm" data-sk="${s.id}">✎ Practise</button></div></div>`).join('')}</div></section>
+  <section class="panel"><div class="maphead"><h2>🗺 My skills</h2><div class="seg">${['all','A1.1','A1.2'].filter(l=>l!=='A1.2'||A12L.length).map(l=>`<a href="#quiz${l==='all'?'':'-'+l}" class="${l===lvl?'on':''}">${l==='all'?'All':l}</a>`).join('')}</div></div>
+    ${groups.filter(g=>all.some(s=>s.group===g&&(lvl==='all'||s.lvl===lvl))).map(g=>`<h3 class="grp">${esc(g)}</h3>${stats.filter(o=>o.s.group===g&&(lvl==='all'||o.s.lvl===lvl)).map(({s,x})=>`<div class="skrow"><div class="skname"><b>${esc(s.label)}</b><span class="muted">${stars(s.imp)} · ${x.n?`${x.c}/${x.n} correct · seen ${x.seen}/${x.total}`:`${x.total} questions`}${x.days!=null?` · ${x.days<1?'today':Math.round(x.days)+' d ago'}`:''}</span></div><span class="stchip st-${x.st}">${STLABEL[x.st]}</span><div class="bar sk"><i style="width:${Math.round(x.mastery*100)}%"></i></div><div class="skbtn"><a class="btn sm ghost" href="${readHref(s)}" title="Read the explanation">📖</a><button class="btn sm" data-sk="${s.id}" title="Practise this skill">✎</button></div></div>`).join('')}`).join('')}
+    <p class="muted" style="margin-top:10px;font-size:.85rem">Mastery rises each time you answer a question right (and drops when you get it wrong). Right answers come back later and later: after 1, 3, 7 and 16 days.</p></section>`;
+  $$('#smartN [data-n]').forEach(b=>b.onclick=()=>startQuiz('smart','',+b.dataset.n));
+  $$('[data-rand]').forEach(b=>b.onclick=()=>startQuiz('random',b.dataset.rand,20));
+  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
+  const m=$('#qMist');if(m)m.onclick=()=>startQuiz('mistakes','',20);
+}
+function quizRun(){
+  const s=sess();if(!s)return go('quiz');
+  const B=bank(),qs=s.ids.map(id=>B.find(q=>q.id===id)).filter(Boolean);
+  if(s.i>=qs.length)return quizEnd(s,qs);
+  const q=qs[s.i],sk=SK[q.sk],ord=s.ord[s.i],done=s.ans[s.i];
+  const opts=q.o?ord.map(k=>({k,t:q.o[k]})):null;
+  const stem=esc(q.q).replace(/___/g,'<span class="qgap">&nbsp;</span>');
+  app.innerHTML=`<div class="qtop"><a href="#quiz" class="muted">✕ End</a><div class="bar" style="flex:1;margin:0"><i style="width:${Math.round(s.i/qs.length*100)}%"></i></div><b style="font:600 .85rem var(--mono)">${s.i+1} / ${qs.length}</b></div>
+  <section class="panel qcard"><div class="qmeta"><span>${esc(sk.label)}</span><span>${sk.lvl}</span><span>${'●'.repeat(q.d)}${'○'.repeat(3-q.d)}</span></div>
+    <p class="qstem">${stem}</p>
+    ${opts?`<div class="qopts">${opts.map((o,j)=>`<button class="qopt" data-k="${o.k}"><span>${j+1}</span>${esc(o.t)}</button>`).join('')}</div>`
+      :`<div class="qtype"><input id="qin" type="text" autocomplete="off" spellcheck="false" placeholder="Type your answer"><button class="btn" id="qchk">Check</button></div>`}
+    <div id="qfb"></div></section>`;
+  const finish=(ok,given)=>{
+    if(s.ans[s.i])return;s.ans[s.i]={id:q.id,ok,given};putS(s);
+    ST.qs=ST.qs||{};const r=ST.qs[q.id]||{b:0,n:0,c:0};r.n++;if(ok){r.c++;r.b=Math.min(4,(r.b||0)+1);}else r.b=0;r.l=ok?1:0;r.t=Date.now();ST.qs[q.id]=r;save();
+    showFb(ok);
+  };
+  const correctText=q.o?q.o[0]:q.t[0];
+  const showFb=ok=>{
+    if(q.o)$$('.qopt').forEach(b=>{b.disabled=true;const k=+b.dataset.k;if(k===0)b.classList.add('right');else if(s.ans[s.i]&&String(s.ans[s.i].given)===String(k))b.classList.add('wrong');});
+    else{$('#qin').disabled=true;$('#qchk').hidden=true;$('#qin').classList.add(ok?'right':'wrong');}
+    const full=fillStem(q,correctText),hasGap=/___/.test(q.q);
+    $('#qfb').innerHTML=`<div class="qfb ${ok?'ok':'no'}"><div><b>${ok?'✓ Richtig!':'✗ Not quite.'}</b>${ok?'':` Correct: <b class="qans">${esc(correctText)}</b>`}</div>
+      ${q.x?`<p>${esc(q.x)}</p>`:''}
+      <div class="row-btns">${hasGap?`<button class="btn sm ghost" id="qsay">🔊 Hear it</button>`:''}<a class="btn sm ghost" id="qread" href="${readHref(sk)}">📖 Full explanation</a><button class="btn" id="qnext">${s.i+1<qs.length?'Next →':'See results'}</button></div></div>`;
+    if(hasGap)$('#qsay').onclick=()=>say(full,$('#qsay'));
+    $('#qread').onclick=()=>setBack({href:'#quiz-run',label:`Back to the quiz · question ${s.i+1} of ${qs.length}`});
+    $('#qnext').onclick=next;$('#qnext').focus({preventScroll:true});
+    $('#qfb').scrollIntoView({behavior:'smooth',block:'nearest'});
+  };
+  const next=()=>{s.i++;putS(s);quizRun();window.scrollTo(0,0);};
+  if(done){if(q.o&&!done.ok)s.ans[s.i].given=done.given;showFb(done.ok);}
+  else if(q.o)$$('.qopt').forEach(b=>b.onclick=()=>finish(b.dataset.k==='0',b.dataset.k));
+  else{const chk=()=>{const v=$('#qin').value;if(!v.trim())return;finish(q.t.some(t=>norm(t)===norm(v)),v);};$('#qchk').onclick=chk;$('#qin').onkeydown=e=>{if(e.key==='Enter')chk();};setTimeout(()=>$('#qin').focus({preventScroll:true}),50);}
+  document.onkeydown=e=>{if(!location.hash.startsWith('#quiz-run'))return;if(e.target.tagName==='INPUT'&&!s.ans[s.i])return;
+    if(!s.ans[s.i]&&q.o&&/^[1-4]$/.test(e.key)){const b=$$('.qopt')[+e.key-1];if(b)b.click();}
+    else if(s.ans[s.i]&&e.key==='Enter'){e.preventDefault();next();}};
+}
+function quizEnd(s,qs){
+  setBack(null);
+  const ok=s.ans.filter(a=>a&&a.ok).length,pct=Math.round(ok/qs.length*100);
+  const by={};qs.forEach((q,i)=>{const o=by[q.sk]=by[q.sk]||{n:0,c:0};o.n++;if(s.ans[i]&&s.ans[i].ok)o.c++;});
+  const wrong=qs.filter((q,i)=>!(s.ans[i]&&s.ans[i].ok));
+  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#quiz">Quiz</a> / Result</span><h1>${pct>=80?'Sehr gut! ':pct>=60?'Gut! ':''}${ok} / ${qs.length}</h1><p>${pct}% correct.${wrong.length?' Your mistakes are saved and will come back in the next Smart Quiz.':''}</p>
+    <div class="row-btns">${wrong.length?`<button class="btn" id="again">Practise these ${wrong.length} mistakes now</button>`:''}<button class="btn ${wrong.length?'ghost':''}" id="newq">New Smart Quiz</button><a class="btn ghost" href="#quiz">Quiz home</a></div></div>
+  <section class="panel"><h2>By skill</h2>${Object.entries(by).sort((a,b)=>a[1].c/a[1].n-b[1].c/b[1].n).map(([k,o])=>`<div class="skrow"><div class="skname"><b>${esc(SK[k].label)}</b><span class="muted">${o.c} / ${o.n} in this quiz</span></div><span class="stchip st-${o.c===o.n?'strong':o.c/o.n>=.5?'prog':'weak'}">${o.c===o.n?'All right':o.c/o.n>=.5?'Some mistakes':'Review'}</span><div class="bar sk"><i style="width:${Math.round(o.c/o.n*100)}%"></i></div><div class="skbtn"><a class="btn sm ghost" href="${readHref(SK[k])}">📖</a><button class="btn sm" data-sk="${k}">✎</button></div></div>`).join('')}</section>
+  ${wrong.length?`<section class="panel"><h2>Your mistakes</h2><div class="mistl">${wrong.map(q=>{const a=s.ans[qs.indexOf(q)];const g=a?(q.o?q.o[+a.given]:a.given):'—';return `<div class="mist"><p>${esc(q.q)}</p><span><s>${esc(g||'—')}</s> → <b class="ok">${esc(q.o?q.o[0]:q.t[0])}</b></span><span class="muted">${esc(q.x||'')}</span><a href="${readHref(SK[q.sk])}">📖 ${esc(SK[q.sk].label)}</a></div>`;}).join('')}</div></section>`:''}`;
+  const ag=$('#again');if(ag)ag.onclick=()=>startQuiz('list',wrong.map(q=>q.id).join('.'),wrong.length);
+  $('#newq').onclick=()=>startQuiz('smart','',20);
+  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
 }
 
 /* ---------- LINKS & ABOUT ---------- */
