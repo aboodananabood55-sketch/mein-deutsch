@@ -57,11 +57,11 @@ $$('#speed button').forEach(b=>b.onclick=()=>{rate=+b.dataset.r;$$('#speed butto
 $('#stopBtn').onclick=stop;
 /* select any text → speak or add a note */
 const sayBtn=$('#selbar');
-let selSnap=null;
+let selSnap=null,lastRange=null,selTime=0;
 document.addEventListener('selectionchange',()=>{
   const sel=document.getSelection();const t=sel?sel.toString().trim():'';
   if(!t||t.length>600||!sel.rangeCount||(sel.anchorNode&&sel.anchorNode.parentElement&&sel.anchorNode.parentElement.closest('.nmodal,.npop,#selbar'))){sayBtn.hidden=true;return;}
-  try{const r=sel.getRangeAt(0).getBoundingClientRect();selSnap={text:t};sayBtn.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-340))+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
+  try{lastRange=sel.getRangeAt(0).cloneRange();selTime=Date.now();const r=sel.getRangeAt(0).getBoundingClientRect();selSnap={text:t};sayBtn.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-340))+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
 });
 sayBtn.addEventListener('mousedown',e=>e.preventDefault());
 $('#sayBtn').onclick=()=>{const t=document.getSelection().toString()||(selSnap&&selSnap.text);if(t)say(t);};
@@ -108,7 +108,7 @@ $('#trBtn').onclick=()=>{
     .catch(()=>{$('#gtr',p).innerHTML='<span class="gload">No connection. Open Google Translate below.</span>';});
 };
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.gdict,#selbar'))$$('.gdict').forEach(x=>x.remove());});
-$('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;noteEditor({quote:t.replace(/\s+/g,' ').slice(0,400)});};
+$('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;const q=t.replace(/\s+/g,' ').slice(0,400);let occ=0;try{occ=occOf(lastRange||document.getSelection().getRangeAt(0),q);}catch(e){}noteEditor({quote:q,occ});};
 const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 
 /* ---------- data helpers ---------- */
@@ -573,13 +573,13 @@ function quizRun(){
       <div class="row-btns">${hasGap?`<button class="btn sm ghost" id="qsay">🔊 Hear it</button>`:''}<a class="btn sm ghost" id="qread" href="${readHref(sk)}">📖 Full explanation</a><button class="btn" id="qnext">${s.i+1<qs.length?'Next →':'See results'}</button></div></div>`;
     if(hasGap)$('#qsay').onclick=()=>say(full,$('#qsay'));
     $('#qread').onclick=()=>setBack({href:'#quiz-run',label:`Back to the quiz · question ${s.i+1} of ${qs.length}`});
-    $('#qnext').onclick=next;$('#qnext').focus({preventScroll:true});
+    $('#qnext').onclick=next;try{$('#qnext').focus({preventScroll:true});}catch(e){}
     $('#qfb').scrollIntoView({behavior:'smooth',block:'nearest'});
   };
   const next=()=>{s.i++;putS(s);quizRun();window.scrollTo(0,0);};
   if(done){if(q.o&&!done.ok)s.ans[s.i].given=done.given;showFb(done.ok);}
   else if(q.o)$$('.qopt').forEach(b=>b.onclick=()=>finish(b.dataset.k==='0',b.dataset.k));
-  else{const chk=()=>{const v=$('#qin').value;if(!v.trim())return;finish(q.t.some(t=>norm(t)===norm(v)),v);};$('#qchk').onclick=chk;$('#qin').onkeydown=e=>{if(e.key==='Enter')chk();};setTimeout(()=>$('#qin').focus({preventScroll:true}),50);}
+  else{const chk=()=>{const v=$('#qin').value;if(!v.trim())return;finish(q.t.some(t=>norm(t)===norm(v)),v);};$('#qchk').onclick=chk;$('#qin').onkeydown=e=>{if(e.key==='Enter')chk();};setTimeout(()=>{const i=$('#qin');if(i)i.focus({preventScroll:true});},50);}
   document.onkeydown=e=>{if(!location.hash.startsWith('#quiz-run'))return;if(e.target.tagName==='INPUT'&&!s.ans[s.i])return;
     if(!s.ans[s.i]&&q.o&&/^[1-4]$/.test(e.key)){const b=$$('.qopt')[+e.key-1];if(b)b.click();}
     else if(s.ans[s.i]&&e.key==='Enter'){e.preventDefault();next();}};
@@ -610,7 +610,7 @@ function pageCtx(){
   return {route:h,label:((cr?cr.textContent.replace(/\s+/g,' ').trim()+' · ':'')+(h1?h1.textContent.trim():'Home')).slice(0,140)};
 }
 function noteEditor(n){
-  const isNew=!n.id;const ctx=isNew?pageCtx():null;
+  const isNew=!n.id;const ctx=isNew?(n._ctx||pageCtx()):null;
   const m=document.createElement('div');m.className='nmodal';
   m.innerHTML=`<div class="nbox"><b>${isNew?'📝 New note':'✎ Edit note'}</b>${n.quote?`<blockquote>${esc(n.quote)}</blockquote>`:''}
     <textarea id="ntext" rows="5" placeholder="Write your note…">${esc(n.text||'')}</textarea>
@@ -620,37 +620,49 @@ function noteEditor(n){
   m.onclick=e=>{if(e.target===m)close();};$('#ncancel',m).onclick=close;
   $('#nsave',m).onclick=()=>{const text=ta.value.trim();if(!text){ta.focus();return;}
     ST.notes=ST.notes||{};const now=Date.now();
-    if(isNew){const id='n'+now.toString(36)+Math.random().toString(36).slice(2,6);ST.notes[id]={id,quote:n.quote,text,t:now,u:now,...ctx};}
+    if(isNew){const id='n'+now.toString(36)+Math.random().toString(36).slice(2,6);ST.notes[id]={id,quote:n.quote,occ:n.occ||0,text,t:now,u:now,...ctx};}
     else Object.assign(ST.notes[n.id],{text,u:now});
-    save();close();try{document.getSelection().removeAllRanges();}catch(e){}applyNotes();if(location.hash==='#notes')route();};
+    save();close();try{document.getSelection().removeAllRanges();}catch(e){}applyNotes();if(location.hash.startsWith('#notes'))route();};
   const d=$('#ndel',m);if(d)d.onclick=()=>{delNote(n.id);close();};
 }
-function delNote(id){if(!ST.notes||!ST.notes[id])return;ST.notes[id]={id,del:true,u:Date.now()};save();applyNotes();if(location.hash==='#notes')route();}
+function delNote(id){if(!ST.notes||!ST.notes[id])return;ST.notes[id]={id,del:true,u:Date.now()};save();applyNotes();if(location.hash.startsWith('#notes'))route();}
+function textIndex(){
+  const nodes=[];const w=document.createTreeWalker(app,NodeFilter.SHOW_TEXT,{acceptNode:t=>t.parentElement.closest('script,style,textarea,.npin,.qtop')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  let txt='',map=[],tn;
+  while(tn=w.nextNode()){const v=tn.nodeValue;for(let i=0;i<v.length;i++){const ch=/\s/.test(v[i])?' ':v[i];if(ch===' '&&txt.endsWith(' '))continue;txt+=ch;map.push([tn,i]);}nodes.push(tn);}
+  return {txt,map,nodes};
+}
+/* which occurrence of the quote the user selected (so repeated words mark the right place) */
+function occOf(range,quote){
+  try{const {txt,map}=textIndex();const q=quote.replace(/\s+/g,' ').trim();
+    let pos=map.findIndex(([n,i])=>n===range.startContainer&&i>=range.startOffset);
+    if(pos<0){const el=range.startContainer.nodeType===1?range.startContainer.childNodes[range.startOffset]||range.startContainer:range.startContainer;pos=map.findIndex(([n])=>el.contains?el.contains(n):n===el);}
+    let k=0,at=txt.indexOf(q);while(at>=0&&at<pos-1){k++;at=txt.indexOf(q,at+1);}return k;}catch(e){return 0;}
+}
+function wrapQuote(n,cls){
+  const {txt,map,nodes}=textIndex();const q=n.quote.replace(/\s+/g,' ').trim();
+  let at=-1,from=0;for(let k=0;k<=(n.occ||0);k++){const x=txt.indexOf(q,from);if(x<0)break;at=x;from=x+1;}
+  if(at<0)at=txt.toLowerCase().indexOf(q.toLowerCase());
+  if(at<0)return null;
+  const start=map[at],end=map[at+q.length-1];if(!start||!end)return null;
+  const pieces=[];let on=false;for(const t of nodes){if(t===start[0])on=true;if(on)pieces.push(t);if(t===end[0])break;}
+  let last=null;
+  pieces.forEach(t=>{const a=t===start[0]?start[1]:0,b=t===end[0]?end[1]+1:t.nodeValue.length;if(b<=a||!t.nodeValue.slice(a,b).trim()&&pieces.length>1)return;
+    const r=document.createRange();r.setStart(t,a);r.setEnd(t,b);const mk=document.createElement('mark');mk.className=cls;mk.dataset.nid=n.id;try{r.surroundContents(mk);last=mk;}catch(e){}});
+  return last;
+}
 function applyNotes(){
   $$('.npop').forEach(x=>x.remove());
   const ctx=pageCtx();
-  const mine=notesAll().filter(n=>n.route===ctx.route&&(!n.qid||n.qid===ctx.qid));
+  const mine=notesAll().filter(n=>n.route===ctx.route&&(!n.qid||n.qid===ctx.qid)).sort((a,b)=>a.t-b.t);
   if(!mine.length)return;
-  // text index of #app, whitespace-collapsed
-  const nodes=[];const w=document.createTreeWalker(app,NodeFilter.SHOW_TEXT,{acceptNode:t=>t.parentElement.closest('script,style,textarea,.nmark,.npin,.qtop')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
-  let txt='',map=[];let tn;
-  while(tn=w.nextNode()){const v=tn.nodeValue;for(let i=0;i<v.length;i++){const ch=/\s/.test(v[i])?' ':v[i];if(ch===' '&&txt.endsWith(' '))continue;txt+=ch;map.push([tn,i]);}nodes.push(tn);}
-  mine.forEach(n=>{
-    const q=n.quote.replace(/\s+/g,' ').trim();let at=txt.indexOf(q);
-    if(at<0)at=txt.toLowerCase().indexOf(q.toLowerCase());
-    if(at<0){orphanPin(n);return;}
-    const start=map[at],end=map[at+q.length-1];if(!start||!end){orphanPin(n);return;}
-    // wrap every text node piece between start and end
-    const pieces=[];let on=false;
-    for(const t of nodes){if(t===start[0])on=true;if(on)pieces.push(t);if(t===end[0])break;}
-    let last=null;
-    pieces.forEach(t=>{let a=t===start[0]?start[1]:0,b=t===end[0]?end[1]+1:t.nodeValue.length;if(b<=a)return;
-      const r=document.createRange();r.setStart(t,a);r.setEnd(t,b);const mk=document.createElement('mark');mk.className='nmark';mk.dataset.nid=n.id;try{r.surroundContents(mk);last=mk;}catch(e){}});
-    if(last){const pin=document.createElement('button');pin.className='npin';pin.dataset.nid=n.id;pin.title='Your note';pin.textContent='📝';last.after(pin);}
-  });
+  mine.filter(n=>n.kind==='hl'&&!$(`mark[data-nid="${n.id}"]`)).forEach(n=>wrapQuote(n,`hmark ${n.style==='ul'?'ul':'hl'}-${n.color||'y'}`));
+  mine.filter(n=>n.kind!=='hl'&&!$(`[data-nid="${n.id}"]`,app)).forEach(n=>{const last=wrapQuote(n,'nmark');
+    if(!last){orphanPin(n);return;}
+    const pin=document.createElement('button');pin.className='npin';pin.dataset.nid=n.id;pin.title='Your note';pin.textContent='📝';last.after(pin);});
   let j=null;try{j=sessionStorage.getItem('md-jumpnote');}catch(e){}
-  if(j){try{sessionStorage.removeItem('md-jumpnote');}catch(e){}const mk=$(`.nmark[data-nid="${j}"]`)||$(`.npin[data-nid="${j}"]`);
-    if(mk)setTimeout(()=>{mk.scrollIntoView({block:'center'});$$(`.nmark[data-nid="${j}"]`).forEach(x=>x.classList.add('flash2'));showNotePop(j,mk);},120);}
+  if(j){try{sessionStorage.removeItem('md-jumpnote');}catch(e){}const mk=$(`[data-nid="${j}"]`);
+    if(mk)setTimeout(()=>{mk.scrollIntoView({block:'center'});$$(`mark[data-nid="${j}"]`).forEach(x=>x.classList.add('flash2'));if(mk.classList.contains('nmark')||mk.classList.contains('npin'))showNotePop(j,mk);},120);}
 }
 function orphanPin(n){
   let box=$('#orphans');if(!box){box=document.createElement('div');box.id='orphans';box.className='panel orphans';box.innerHTML='<b>📝 Notes on this page</b>';app.prepend(box);}
@@ -664,20 +676,76 @@ function showNotePop(id,anchor){
   const r=anchor.getBoundingClientRect();p.style.top=(r.bottom+window.scrollY+6)+'px';p.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
   p.onclick=e=>{const a=e.target.dataset.a;if(a==='x')p.remove();if(a==='edit'){p.remove();noteEditor(n);}if(a==='del'){p.remove();delNote(id);}};
 }
-document.addEventListener('click',e=>{if(e.target.closest('#selbar'))return;const m=e.target.closest('.nmark,.npin');if(m){if(document.getSelection().toString())return;e.preventDefault();e.stopPropagation();showNotePop(m.dataset.nid,m);return;}
+document.addEventListener('click',e=>{if(e.target.closest('#selbar,#hlbar'))return;const m=e.target.closest('.nmark,.npin,.hmark');if(m){if(document.getSelection().toString())return;e.preventDefault();e.stopPropagation();if(m.classList.contains('hmark'))showHLPop(m.dataset.nid,m);else showNotePop(m.dataset.nid,m);return;}
   if(!e.target.closest('.npop'))$$('.npop').forEach(x=>x.remove());},true);
-function notes(){
-  const all=notesAll().sort((a,b)=>(b.u||b.t)-(a.u||a.t));
-  app.innerHTML=`<div class="pagehead"><span class="crumbs">My notes</span><h1>📝 My notes</h1><p>Select any text on the site and press <b>📝 Note</b>. Your notes stay on your account and show as a small 📝 where you wrote them.</p>
-    ${all.length?`<input id="nq" class="nsearch" type="search" placeholder="Search your notes…">`:''}</div>
-    ${all.length?`<div class="nlist">${all.map(n=>`<article class="ncard" data-id="${n.id}"><blockquote>${esc(n.quote||'')}</blockquote><div class="nbody">${esc(n.text).replace(/\n/g,'<br>')}</div>
-      <div class="nfoot"><span class="muted">${esc(n.label||n.route)} · ${new Date(n.u||n.t).toLocaleDateString()}</span><div class="row-btns"><button class="btn sm" data-go="${n.id}">↗ Go there</button><button class="btn sm ghost" data-ed="${n.id}">✎</button><button class="btn sm ghost danger" data-dl="${n.id}">🗑</button></div></div></article>`).join('')}</div>`
-      :'<section class="panel"><p>No notes yet. Select a word or a sentence anywhere (a rule, a question, a reading text) and press <b>📝 Note</b>.</p></section>'}`;
+function notes(a){
+  const tab=a&&a[0]==='hl'?'hl':'notes';
+  const every=notesAll().sort((x,y)=>(y.u||y.t)-(x.u||x.t));
+  const nn=every.filter(n=>n.kind!=='hl'),hh=every.filter(n=>n.kind==='hl');
+  const list=tab==='hl'?hh:nn;
+  const card=n=>n.kind==='hl'
+    ?`<article class="ncard" data-id="${n.id}"><div class="hlq"><mark class="hmark ${n.style==='ul'?'ul':'hl'}-${n.color||'y'}" data-nid="${n.id}">${esc(n.quote)}</mark></div>
+      <div class="nfoot"><span class="muted">${n.style==='ul'?'Underline':'Highlight'} · ${HLC[n.color]||''} · ${esc(n.label||n.route)} · ${new Date(n.u||n.t).toLocaleDateString()}</span><div class="row-btns"><button class="btn sm" data-go="${n.id}">↗ Go there</button><button class="btn sm ghost" data-hn="${n.id}" title="Add a note">📝</button><button class="btn sm ghost danger" data-dl="${n.id}">🗑</button></div></div></article>`
+    :`<article class="ncard" data-id="${n.id}"><blockquote>${esc(n.quote||'')}</blockquote><div class="nbody">${esc(n.text).replace(/\n/g,'<br>')}</div>
+      <div class="nfoot"><span class="muted">${esc(n.label||n.route)} · ${new Date(n.u||n.t).toLocaleDateString()}</span><div class="row-btns"><button class="btn sm" data-go="${n.id}">↗ Go there</button><button class="btn sm ghost" data-ed="${n.id}">✎</button><button class="btn sm ghost danger" data-dl="${n.id}">🗑</button></div></div></article>`;
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Notes &amp; Highlights</span><h1>📝 Notes &amp; Highlights</h1>
+    <p>Select any text: <b>📝 Note</b> to write a note, or pick a colour in the bottom bar (🖍 highlight or <u>U</u> underline). Everything stays on your account.</p>
+    <div class="seg ntabs"><a href="#notes" class="${tab==='notes'?'on':''}">📝 Notes (${nn.length})</a><a href="#notes-hl" class="${tab==='hl'?'on':''}">🖍 Highlights (${hh.length})</a></div>
+    ${list.length?`<input id="nq" class="nsearch" type="search" placeholder="Search…">`:''}
+    ${tab==='hl'&&hh.length?`<div class="row-btns hlfilter"><button class="btn sm ghost on" data-f="all">All</button>${Object.keys(HLC).map(c=>`<button class="hlc hc-${c}" data-f="${c}" title="${HLC[c]}"></button>`).join('')}<button class="btn sm ghost" data-f="ul">U̲ only</button></div>`:''}</div>
+    ${list.length?`<div class="nlist">${list.map(card).join('')}</div>`
+      :`<section class="panel"><p>${tab==='hl'?'No highlights yet. Select text, then pick a colour in the bottom bar.':'No notes yet. Select a word or a sentence anywhere and press <b>📝 Note</b>.'}</p></section>`}`;
   $$('[data-go]').forEach(b=>b.onclick=()=>{const n=ST.notes[b.dataset.go];try{sessionStorage.setItem('md-jumpnote',n.id);}catch(e){}
     if(n.qid){startQuiz('list',n.qid,1);}else{if(location.hash===n.route)route();else location.hash=n.route;}});
   $$('[data-ed]').forEach(b=>b.onclick=()=>noteEditor(ST.notes[b.dataset.ed]));
+  $$('[data-hn]').forEach(b=>b.onclick=()=>{const h=ST.notes[b.dataset.hn];const ctx={route:h.route,label:h.label,qid:h.qid};noteEditorFor(h.quote,h.occ,ctx);});
   $$('[data-dl]').forEach(b=>b.onclick=()=>delNote(b.dataset.dl));
   const q=$('#nq');if(q)q.oninput=()=>{const v=q.value.toLowerCase();$$('.ncard').forEach(c=>c.hidden=!!v&&!c.textContent.toLowerCase().includes(v));};
+  $$('.hlfilter button').forEach(b=>b.onclick=()=>{const f=b.dataset.f;$$('.hlfilter button').forEach(x=>x.classList.toggle('on',x===b));
+    $$('.ncard').forEach(c=>{const n=ST.notes[c.dataset.id];c.hidden=!(f==='all'||(f==='ul'?n.style==='ul':n.color===f));});});
+}
+function noteEditorFor(quote,occ,ctx){noteEditor({quote,occ,_ctx:ctx});}
+
+
+/* ---------- HIGHLIGHT / UNDERLINE (tools in the bottom bar) ---------- */
+const HLC={y:'Yellow',g:'Green',b:'Blue',p:'Purple'};
+let hlMode='hl';
+(function(){
+  const vb=$('#voicebar');if(!vb)return;
+  const box=document.createElement('div');box.className='hlbar';box.id='hlbar';
+  box.innerHTML=`<button class="hlm on" data-m="hl" title="Highlight">🖍</button><button class="hlm" data-m="ul" title="Underline"><u>U</u></button>${Object.keys(HLC).map(c=>`<button class="hlc hc-${c}" data-c="${c}" title="${HLC[c]}"></button>`).join('')}`;
+  vb.appendChild(box);
+  ['mousedown','pointerdown','touchstart'].forEach(ev=>box.addEventListener(ev,e=>{if(e.cancelable)e.preventDefault();},{passive:false}));
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.m){hlMode=b.dataset.m;$$('.hlm',box).forEach(x=>x.classList.toggle('on',x===b));box.classList.toggle('ulmode',hlMode==='ul');return;}
+    if(b.dataset.c)addHL(b.dataset.c);});
+})();
+function hlToast(t){let x=$('#hltoast');if(!x){x=document.createElement('div');x.id='hltoast';x.className='hltoast';document.body.appendChild(x);}x.textContent=t;x.classList.add('on');clearTimeout(x._t);x._t=setTimeout(()=>x.classList.remove('on'),1800);}
+function addHL(color){
+  const sel=document.getSelection();let range=null,t='';
+  if(sel&&sel.toString().trim()&&sel.rangeCount){range=sel.getRangeAt(0);t=sel.toString();}
+  else if(lastRange&&Date.now()-selTime<10000&&selSnap){range=lastRange;t=selSnap.text;}
+  if(!t||!range||!app.contains(range.commonAncestorContainer)){hlToast('Select some text first, then pick a colour.');return;}
+  const q=t.replace(/\s+/g,' ').trim().slice(0,600);const ctx=pageCtx();const now=Date.now();
+  const id='h'+now.toString(36)+Math.random().toString(36).slice(2,5);
+  ST.notes=ST.notes||{};ST.notes[id]={id,kind:'hl',style:hlMode,color,quote:q,occ:occOf(range,q),t:now,u:now,...ctx};
+  save();try{sel.removeAllRanges();}catch(e){}sayBtn.hidden=true;lastRange=null;
+  if(!wrapQuote(ST.notes[id],`hmark ${hlMode==='ul'?'ul':'hl'}-${color}`))hlToast('Saved. It shows in Notes & Highlights.');
+}
+function showHLPop(id,anchor){
+  $$('.npop').forEach(x=>x.remove());const n=ST.notes&&ST.notes[id];if(!n||n.del)return;
+  const p=document.createElement('div');p.className='npop hlpop';
+  p.innerHTML=`<div class="row-btns">${Object.keys(HLC).map(c=>`<button class="hlc hc-${c} ${c===n.color?'on':''}" data-c="${c}" title="${HLC[c]}"></button>`).join('')}<button class="btn sm ghost" data-a="style">${n.style==='ul'?'🖍 Highlight':'U̲ Underline'}</button></div>
+    <div class="row-btns"><button class="btn sm ghost" data-a="note">📝 Add note</button><button class="btn sm ghost danger" data-a="del">Remove</button><button class="btn sm ghost" data-a="x">✕</button></div>`;
+  document.body.appendChild(p);
+  const r=anchor.getBoundingClientRect();p.style.top=(r.bottom+window.scrollY+6)+'px';p.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
+  const redraw=()=>{save();p.remove();route();};
+  p.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+    if(b.dataset.c){n.color=b.dataset.c;n.u=Date.now();redraw();}
+    if(a==='style'){n.style=n.style==='ul'?'hl':'ul';n.u=Date.now();redraw();}
+    if(a==='del'){p.remove();delNote(id);route();}
+    if(a==='note'){p.remove();noteEditor({quote:n.quote,occ:n.occ});}
+    if(a==='x')p.remove();};
 }
 
 /* ---------- make every German table cell tappable (one rule for the whole site) ---------- */
