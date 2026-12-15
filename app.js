@@ -61,10 +61,28 @@ let selSnap=null;
 document.addEventListener('selectionchange',()=>{
   const sel=document.getSelection();const t=sel?sel.toString().trim():'';
   if(!t||t.length>600||!sel.rangeCount||(sel.anchorNode&&sel.anchorNode.parentElement&&sel.anchorNode.parentElement.closest('.nmodal,.npop,#selbar'))){sayBtn.hidden=true;return;}
-  try{const r=sel.getRangeAt(0).getBoundingClientRect();selSnap={text:t};sayBtn.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-230))+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
+  try{const r=sel.getRangeAt(0).getBoundingClientRect();selSnap={text:t};sayBtn.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-340))+'px';sayBtn.style.top=(r.bottom+window.scrollY+8)+'px';sayBtn.style.position='absolute';sayBtn.hidden=false;}catch(e){}
 });
 sayBtn.addEventListener('mousedown',e=>e.preventDefault());
 $('#sayBtn').onclick=()=>{const t=document.getSelection().toString()||(selSnap&&selSnap.text);if(t)say(t);};
+/* 🌐 translate: Chrome's built-in on-device translator when available, otherwise Google Translate */
+let trP=null;
+const gtUrl=t=>'https://translate.google.com/?sl=de&tl=en&op=translate&text='+encodeURIComponent(t);
+$('#trBtn').onclick=()=>{
+  const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim().replace(/\s+/g,' ').slice(0,1500);if(!t)return;
+  let r=null;try{r=document.getSelection().getRangeAt(0).getBoundingClientRect();}catch(e){}
+  if(!('Translator' in self)){window.open(gtUrl(t),'_blank','noopener');return;}
+  sayBtn.hidden=true;
+  $$('.npop').forEach(x=>x.remove());
+  const p=document.createElement('div');p.className='npop trpop';
+  p.innerHTML=`<div class="trsrc">${esc(t.length>160?t.slice(0,160)+'…':t)}</div><div class="nptext" id="trout"><span class="muted">Translating…</span></div><div class="row-btns"><a class="btn sm ghost" href="${gtUrl(t)}" target="_blank" rel="noopener">Google Translate ↗</a><button class="btn sm ghost" data-a="x">✕</button></div>`;
+  document.body.appendChild(p);
+  const top=r?r.bottom+window.scrollY+8:window.scrollY+120,left=r?r.left+window.scrollX:16;
+  p.style.top=top+'px';p.style.left=Math.max(8,Math.min(left,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
+  p.onclick=e=>{if(e.target.dataset.a==='x')p.remove();};
+  (trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en'})).then(tr=>tr.translate(t)).then(out=>{const o=$('#trout',p);if(o)o.textContent=out;})
+    .catch(()=>{trP=null;const o=$('#trout',p);if(o)o.innerHTML='<span class="muted">The built-in translator is not ready on this device. Use Google Translate:</span>';});
+};
 $('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;noteEditor({quote:t.replace(/\s+/g,' ').slice(0,400)});};
 const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 
@@ -621,7 +639,7 @@ function showNotePop(id,anchor){
   const r=anchor.getBoundingClientRect();p.style.top=(r.bottom+window.scrollY+6)+'px';p.style.left=Math.max(8,Math.min(r.left+window.scrollX,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
   p.onclick=e=>{const a=e.target.dataset.a;if(a==='x')p.remove();if(a==='edit'){p.remove();noteEditor(n);}if(a==='del'){p.remove();delNote(id);}};
 }
-document.addEventListener('click',e=>{const m=e.target.closest('.nmark,.npin');if(m){if(document.getSelection().toString())return;e.preventDefault();e.stopPropagation();showNotePop(m.dataset.nid,m);return;}
+document.addEventListener('click',e=>{if(e.target.closest('#selbar'))return;const m=e.target.closest('.nmark,.npin');if(m){if(document.getSelection().toString())return;e.preventDefault();e.stopPropagation();showNotePop(m.dataset.nid,m);return;}
   if(!e.target.closest('.npop'))$$('.npop').forEach(x=>x.remove());},true);
 function notes(){
   const all=notesAll().sort((a,b)=>(b.u||b.t)-(a.u||a.t));

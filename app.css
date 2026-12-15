@@ -339,3 +339,8 @@ mark.nmark.flash2{animation:flash 2s ease}
 .nbody{font-size:1rem}
 .nfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.nfoot .muted{font-size:.8rem}
 @media(min-width:821px){nav a{padding:7px 8px;font-size:.9rem}.nav>.in{gap:10px}}
+.trbtn{background:#0f766e!important}
+.trpop{border-left-color:#0f766e}
+.trsrc{font-size:.82rem;color:var(--muted);font-style:italic}
+.trpop .nptext{font-size:1.05rem;font-weight:600;color:var(--ink)}
+@media(max-width:480px){.selbar .saybtn{padding:7px 10px;font-size:.8rem}}
