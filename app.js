@@ -80,7 +80,7 @@ $('#trBtn').onclick=()=>{
   const top=r?r.bottom+window.scrollY+8:window.scrollY+120,left=r?r.left+window.scrollX:16;
   p.style.top=top+'px';p.style.left=Math.max(8,Math.min(left,window.scrollX+document.documentElement.clientWidth-p.offsetWidth-8))+'px';
   p.onclick=e=>{if(e.target.dataset.a==='x')p.remove();};
-  (trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en'})).then(tr=>tr.translate(t)).then(out=>{const o=$('#trout',p);if(o)o.textContent=out;})
+  (trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en',monitor(m){m.addEventListener('downloadprogress',e=>{const o=$('#trout');if(o&&e.loaded<1)o.innerHTML=`<span class="muted">First time only: Chrome is downloading its German→English translator… ${Math.round(e.loaded*100)}%</span>`;});}})).then(tr=>tr.translate(t)).then(out=>{const o=$('#trout',p);if(o)o.textContent=out;})
     .catch(()=>{trP=null;const o=$('#trout',p);if(o)o.innerHTML='<span class="muted">The built-in translator is not ready on this device. Use Google Translate:</span>';});
 };
 $('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;noteEditor({quote:t.replace(/\s+/g,' ').slice(0,400)});};
