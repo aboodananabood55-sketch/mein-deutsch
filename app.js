@@ -84,7 +84,7 @@ function route(){
   $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
   $('#menu').classList.remove('open');
   const v={home,learn,practice,read,sounds,cards,exam,links,about,a12,quiz}[parts[0]]||home;
-  app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));sideToggle();backBar();if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
+  app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));tagSpeak(app);sideToggle();backBar();if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',route);
 function sideToggle(){const sd=$('.side',app);if(!sd)return;const cur=$('a.on',sd);
@@ -144,7 +144,7 @@ function learn(a){
     </div></div>`;
   $$('[data-jump]').forEach(x=>x.onclick=()=>$('#sec-'+x.dataset.jump).scrollIntoView({behavior:'smooth',block:'start'}));
   if(a[1]!=null&&$('#sec-'+a[1])){const sec=$('#sec-'+a[1]);setTimeout(()=>{sec.scrollIntoView({block:'start'});window.scrollBy(0,-70);sec.classList.add('flash');setTimeout(()=>sec.classList.remove('flash'),1800);},60);}
-  $$('.learn td.de, .learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
+  $$('.learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
 }
 
 /* ---------- PRACTICE ---------- */
@@ -320,7 +320,7 @@ function run(pool,wp){
 
 
 /* ---------- A1.2 LESSONS (kept apart from A1.1 until the level ends) ---------- */
-const sayWire=box=>$$('td.de, .cell, .letter p',box).forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
+const sayWire=box=>$$('.cell, .letter p',box).forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
 function a12(a){
   const N=A12L;
   if(!a[0]){
@@ -553,6 +553,45 @@ function quizEnd(s,qs){
   $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
 }
 
+
+
+/* ---------- make every German table cell tappable (one rule for the whole site) ---------- */
+const EN_W=new Set('the of to is are and with for you your it its this that these those when after before always only at on by from or be my his her we they what how every like mostly sometimes which very too not one two three time day first then than can do does just each stem ending verb noun means mean said say word words letter letters sound sounds long short change changes same other there here has have had small big start end middle part used use usually page see who whose where why your yourself after into without but please thank thanks morning evening night week year months month days hours hour minutes father mother son daughter brother sister man woman child children parents grandpa grandma dog mouse husband wife'.split(' '));
+const DE_W=new Set('der die das den dem des ein eine einen einem einer kein keine keinen mein meine meinen dein sein ihr unser euer ich du er es wir sie ist sind bin bist hat habe hast haben nicht und oder aber mit zu zum zur nach bei beim von vom aus am um im ins für auf wie was wo wer wann woher wohin gern sehr auch noch schon heute morgen uhr euro bitte danke ja nein hallo guten tag abend nacht kommt kommen geht gehen macht machen kann muss will möchte hätte gibt'.split(' '));
+const EN_HEAD=/^(meaning|english|used with|rule|usually|reason|use|sound|page|recording|what|time|job \/ info|opposite \/ note|why|tip|note)/i;
+function langScore(t){
+  t=t.replace(/\([^)]*\)/g,' ');let de=0,en=0;
+  if(/[äöüÄÖÜß]/.test(t))de+=2;
+  (t.toLowerCase().match(/[a-zäöüß']+/g)||[]).forEach(w=>{if(DE_W.has(w))de++;if(EN_W.has(w))en++;});
+  if(/(th|wh)/i.test(t)&&!/[äöüß]/.test(t)&&!/\b(theater|mathe|thema)\b/i.test(t))en+=.5;
+  return {de,en};
+}
+const germanCell=x=>x.en===0||x.de>=2*x.en+1;
+function tagSpeak(root){
+  $$('td.de',root).forEach(c=>c.classList.add('say'));
+  $$('.excard .ans ol:not(.whyl) li, .excard .ans .letter p',root).forEach(li=>{const x=li.textContent.trim(),v=langScore(x);if(x.length>=3&&!li.querySelector('input,textarea,a')&&germanCell(v)&&!/^[A-Z](\s|$)/.test(x))li.classList.add('say');});
+  $$('table',root).forEach(tb=>{
+    if(tb.classList.contains('tstamps'))return;
+    const rows=$$('tr',tb);if(!rows.length)return;
+    const head=rows[0].querySelector('th')?$$('th',rows[0]).map(th=>th.textContent.trim()):null;
+    const body=head?rows.slice(1):rows;
+    const cols={};
+    body.forEach(r=>$$('td,th',r).forEach((c,i)=>{(cols[i]=cols[i]||[]).push(c);}));
+    Object.entries(cols).forEach(([i,cells])=>{
+      const sc=cells.map(c=>langScore(c.textContent));
+      const enHead=head&&head[i]!==undefined&&EN_HEAD.test(head[i]);
+      const pos=sc.filter(x=>x.de>x.en).length,neg=sc.filter(x=>x.en>x.de).length;
+      const enCol=enHead||(neg>pos&&neg>=cells.length/2);
+      cells.forEach((c,k)=>{const x=c.textContent.trim(),v=sc[k];
+        if(!x||c.querySelector('input,textarea,button,a'))return;
+        if(/^[\d\s.,:–-]+$/.test(x))return;
+        if(/^\d+:\d\d(:\d\d)?\s+–/.test(x))return;
+        const ok=enCol?(v.de>=2&&v.en===0):((c.colSpan||1)>=3?v.en===0&&v.de>0:germanCell(v));
+        if(ok)c.classList.add('say');});
+    });
+  });
+}
+document.addEventListener('click',e=>{const c=e.target.closest('td.say,th.say,li.say,p.say');if(!c||document.getSelection().toString())return;say(c.textContent,c);});
 
 /* ---------- on-screen German keys (ä ö ü ß) for any text box ---------- */
 (function(){

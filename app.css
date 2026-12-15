@@ -309,3 +309,10 @@ section.flash{animation:flash 1.8s ease}
 #dekeys .dk-sh{background:rgba(255,255,255,.15);color:#fff}
 #dekeys .dk-sh.on{background:#ffce00;color:#111}
 #dekeys:not([hidden]) ~ #backbar{bottom:126px}
+/* tappable German cells */
+td.say,th.say{cursor:pointer;transition:background .15s}
+td.say:hover,th.say:hover{background:#fff8d6}
+td.say.speaking,th.say.speaking{background:#ffce00!important}
+li.say,p.say{cursor:pointer;border-radius:4px}
+li.say:hover,p.say:hover{background:#fff8d6}
+li.say.speaking,p.say.speaking{background:#ffce00}
