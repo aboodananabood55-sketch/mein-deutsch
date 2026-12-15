@@ -22,14 +22,33 @@ function loadVoices(){
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices;}
 function clearSpeaking(){$$('.speaking').forEach(x=>x.classList.remove('speaking'));}
 function stop(){queue=[];try{synth&&synth.cancel();}catch(e){}clearSpeaking();}
-function sayList(items){stop();queue=items.slice();next();}
+/* split lists like "a · e · i · o · u" or "ei · ie" into separate, clearly spoken parts */
+const SOUNDMAP={'ei':'Ei','ie':'ih','eu':'oi','äu':'oi','au':'au','ß':'Eszett','sch':'sch','ss':'ss'};
+const isFrag=x=>{const k=x.replace(/^-|-$/g,'');return /^[A-Za-zÄÖÜäöüß]{1,3}$/.test(k)&&(k.length<3||SOUNDMAP[k.toLowerCase()]||!/[aeiouäöüy]/i.test(k));};
+function speakParts(t){
+  t=String(t).trim();if(!t)return [];
+  let parts=t.split(/\s*[·•;|]\s*|\s+[–—-]\s+|\s*\/\s*/).map(x=>x.trim()).filter(Boolean);
+  // commas only split short word lists ("drei, Freitag, Ei"), never real sentences
+  parts=parts.flatMap(p=>{const c=p.split(/\s*,\s*/);return c.length>1&&c.every(x=>x.split(/\s+/).length<=2&&!/[.!?]$/.test(x))?c:[p];});
+  // "a e i o u" / "A O U" → tokens
+  parts=parts.flatMap(p=>{const w=p.split(/\s+/);return w.length>1&&w.every(isFrag)?w:[p];});
+  const letters=parts.length>1?parts.every(isFrag):(parts.length===1&&/^[A-Za-zÄÖÜäöüß]$/.test(parts[0]));
+  return parts.map(p=>{
+    if(!letters&&!(parts.length===1&&isFrag(p)&&p.length===1))return {t:p};
+    const k=p.replace(/-/g,'').toLowerCase();
+    if(SOUNDMAP[k])return {t:SOUNDMAP[k]+'.',gap:550};
+    if(k.length===1)return {t:k.toUpperCase()+'.',gap:550};
+    return {t:p.replace(/-/g,'')+'.',gap:550};
+  });
+}
+function sayList(items){stop();queue=items.flatMap(([t,el])=>speakParts(t).map(p=>[p.t,el,p.gap]));next();}
 function next(){
   clearSpeaking();
   if(!queue.length||!synth)return;
-  const [t,el]=queue.shift();
+  const [t,el,gap]=queue.shift();
   const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';if(voice)u.voice=voice;u.rate=rate;
   if(el)el.classList.add('speaking');
-  u.onend=()=>setTimeout(next,300);u.onerror=()=>setTimeout(next,80);
+  u.onend=()=>setTimeout(next,gap||300);u.onerror=()=>setTimeout(next,80);
   try{synth.speak(u);}catch(e){}
 }
 const say=(t,el)=>sayList([[cleanSay(t),el]]);
