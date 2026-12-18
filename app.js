@@ -113,20 +113,52 @@ const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice
 
 /* ---------- data helpers ---------- */
 const A12L=(window.A12&&window.A12.lessons)||[];
-const L=window.LEARN||[],P=window.PRACTICE||{exam:[],wb:[]},R=window.READING||[],CARDS=window.CARDS||[],LINKS=window.LINKS||[];
-const SETS={exam:{name:'Exam Practice',desc:'The exercises from the exam sheet, by topic, with short explanations after each answer.'},wb:{name:'Pocket Workbook',desc:'73 newer exercises, many in a hospital or a doctor\'s practice.'}};
+const L=window.LEARN||[],P=window.PRACTICE||{exam:[],wb:[]},R0=window.READING||[],CARDS=window.CARDS||[],LINKS=window.LINKS||[],XTRA=window.EXTRA||[];
+/* level: 'all' = everything learned so far (A1.1 + A1.2 merged by topic) · 'A1.1' = only A1.1 */
+let LV='all';try{LV=localStorage.getItem('md-lvl')||'all';}catch(e){}
+const lvOK=x=>LV!=='A1.1'||!x||x==='A1.1';
+const lTag=l=>'A1.2 · L'+(+l.id);
+const tagHTML=(t,href)=>t?(href?`<a class="lvtag" href="${href}">${t}</a>`:`<span class="lvtag">${t}</span>`):'';
 const exId=(set,n)=>set+'-'+n;
-const allEx=()=>Object.keys(P).flatMap(s=>P[s].flatMap(u=>u.ex.map(e=>({set:s,unit:u.num,...e}))));
 const strip=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent;};
-// which practice units fit which learn topic
-const LINKMAP={'01':[['exam','01'],['wb','01']],'02':[['exam','02'],['wb','02']],'03':[['exam','03'],['wb','07']],'04':[['exam','04'],['wb','08']],'05':[['exam','05'],['wb','03'],['wb','09']],'06':[['exam','05']],'07':[['exam','06'],['wb','04'],['wb','06']],'08':[['exam','07']],'09':[['exam','08'],['wb','10'],['wb','12']],'10':[['wb','05'],['wb','11']],'11':[['exam','07'],['exam','10']]};
+/* general topics = A1.1 topics + every A1.2 lesson topic folded into its home topic */
+const TOP=(()=>{const T=L.map(t=>({...t,sections:t.sections.map(s=>({...s}))}));
+  ((window.A12&&window.A12.newTopics)||[]).forEach(nt=>{if(!T.find(t=>t.num===nt.num))T.push({num:nt.num,title:nt.title,sub:nt.sub,sections:[]});});
+  A12L.forEach(l=>l.topics.forEach(tp=>{const t=T.find(x=>x.num===tp.home);if(!t)return;
+    const re=/<section><h2><span class="n">[^<]*<\/span>([\s\S]*?)<\/h2>([\s\S]*?)<\/section>/g;let m;
+    while((m=re.exec(tp.learn)))t.sections.push({n:'',title:m[1],html:m[2],lvl:'A1.2',tag:lTag(l),src:'#a12-'+l.id+'-'+tp.id});}));
+  T.sort((a,b)=>a.num.localeCompare(b.num));
+  T.forEach(t=>t.sections.forEach((s,k)=>{if(!s.n)s.n=(+t.num)+'.'+(k+1);}));
+  return T;})();
+const tops=()=>TOP.map(t=>({...t,sections:t.sections.filter(s=>lvOK(s.lvl)),hasNew:t.sections.some(s=>s.lvl==='A1.2')})).filter(t=>t.sections.length);
+const topicTags=t=>[...new Set(t.sections.filter(s=>s.tag).map(s=>s.tag))];
+/* Üben categories: language topics + writing + reading + mixed */
+const PCAT=[...TOP.map(t=>({id:t.num,title:t.title,sub:t.sub,learn:t.num})),
+  {id:'w',title:'Writing: forms, emails, short texts',sub:'Write, then compare with the model answer'},
+  {id:'r',title:'Reading',sub:'Read a text and answer'},
+  {id:'x',title:'Mixed exam practice',sub:'Exam-style questions from all topics'}];
+const PUNIT={exam:{'1':'01','2':'02','3':'03','4':'04','5':'05','6':'07','7':'08','8':'09','9':'w','10':'x','11':'r'},
+  wb:{'1':'09','2':'02','3':'05','4':'07','5':'09','6':'07','7':'03','8':'04','9':'05','10':'09','11':'05','12':'09','13':'w'}};
+const PEX={wb:{'1.2':'04','1.3':'05','1.4':'08','1.6':'01','3.1':'07','3.3':'10','3.4':'r','3.5':'08','4.5':'10','5.2':'12','5.4':'10','6.2':'10','6.4':'05','6.6':'09','7.4':'08','7.5':'05','8.5':'w','9.4':'09','10.4':'w','11.2':'r','11.3':'04','11.4':'02','12.3':'05','12.4':'07','12.5':'r','13.3':'x','13.4':'x','13.5':'x'}};
+const catOf=(set,n)=>(PEX[set]&&PEX[set][n])||PUNIT[set][String(n).split('.')[0]]||'x';
+const EXALL=(()=>{const out=[];
+  Object.keys(P).forEach(s=>P[s].forEach(u=>u.ex.forEach(e=>out.push({...e,set:s,unit:u.num,cat:catOf(s,e.n),lvl:'A1.1',o:0}))));
+  XTRA.forEach(e=>out.push({...e,set:'x',lvl:e.lvl||'A1.1',o:1}));
+  A12L.forEach(l=>{l.topics.forEach(tp=>tp.ex.forEach(e=>out.push({...e,set:'a12-'+l.id,cat:tp.home||'x',lvl:'A1.2',tag:lTag(l),o:2})));
+    (l.mix||[]).forEach(e=>out.push({...e,set:'a12-'+l.id,cat:'x',lvl:'A1.2',tag:lTag(l),o:2}));});
+  return out;})();
+const allEx=()=>EXALL.filter(e=>lvOK(e.lvl));
 const unitOf=(set,num)=>(P[set]||[]).find(u=>u.num===num);
+const RR=()=>[...R0.map(r=>({...r,lvl:'A1.1'})),...A12L.flatMap(l=>(l.reading||[]).map(r=>({...r,title:r.title.replace(/\s*\(A1\.2[^)]*\)\s*$/,''),lvl:'A1.2',tag:lTag(l)})))].filter(r=>lvOK(r.lvl));
+const DECK=()=>[...CARDS.map((c,i)=>({k:String(i),c,lvl:'A1.1'})),...A12L.flatMap(l=>(l.cards||[]).map((c,i)=>({k:'a12-'+l.id+'-c'+i,c,lvl:'A1.2',tag:lTag(l)})))].filter(x=>lvOK(x.lvl));
+function setLevel(v){LV=v;try{localStorage.setItem('md-lvl',v);}catch(e){}QB=null;
+  if(location.hash.startsWith('#a12'))location.hash='#home';else route();}
 
 /* ---------- router ---------- */
 function route(){
   stop();sayBtn.hidden=true;
   const h=(location.hash||'#home').slice(1).replace(/^\//,'')||'home';const parts=h.split('-');
-  $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',(parts[0]==='a12')===(a.dataset.l==='a12')));
+  $$('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===parts[0]));$$('#lvlsw a').forEach(a=>a.classList.toggle('on',parts[0]==='a12'?a.dataset.l==='a12':a.dataset.l===LV));
   $('#menu').classList.remove('open');
   const v={home,learn,practice,read,sounds,cards,exam,links,about,a12,quiz,notes}[parts[0]]||home;
   app.innerHTML='';v(parts[0]==='quiz'?[parts.slice(1).join('-')]:parts.slice(1));tagSpeak(app);sideToggle();backBar();try{applyNotes();}catch(e){}if(!(parts[0]==='learn'&&parts[2]))window.scrollTo(0,0);
@@ -137,89 +169,98 @@ function sideToggle(){const sd=$('.side',app);if(!sd)return;const cur=$('a.on',s
   b.onclick=()=>sd.classList.toggle('open');sd.prepend(b);
   $$('a',sd).forEach(a=>a.addEventListener('click',()=>sd.classList.remove('open')));}
 $('#burger').onclick=()=>$('#menu').classList.toggle('open');
+$$('#lvlsw a[data-l]').forEach(a=>{if(a.dataset.l!=='a12')a.onclick=e=>{e.preventDefault();setLevel(a.dataset.l);};});
 const go=h=>{location.hash=h;};
 
 /* ---------- HOME ---------- */
 function home(){
-  const ex=allEx(),done=ex.filter(e=>ST.done[exId(e.set,e.n)]).length,known=Object.keys(ST.known).filter(k=>/^\d+$/.test(k)).length;
+  const ex=allEx(),done=ex.filter(e=>ST.done[exId(e.set,e.n)]).length,D=DECK(),known=D.filter(x=>ST.known[x.k]).length,T=tops();
+  const last=A12L[A12L.length-1];
   app.innerHTML=`
   <section class="hero">
-    <span class="eyebrow" style="color:#c8d4ea">Netzwerk neu · A1 · Chapters 1–6</span>
+    <span class="eyebrow" style="color:#c8d4ea">Netzwerk neu · ${LV==='A1.1'?'A1.1 only · Chapters 1–6':'Everything so far · A1.1 + A1.2'}</span>
     <h1>Mein Deutsch</h1>
-    <p>Everything from the A1 course in one place: learn a topic, practise it straight away, read and listen, train the sounds. Select any German text and press 🔊 to hear it.</p>
+    <p>Everything from the course in one place, by topic: learn it, practise it, read and listen, train the sounds. Select any German text for 🔊, 🌐, 📝 or a highlight colour.</p>
     <div class="stats">
-      <div class="stat"><b>${L.length}</b><span>topics</span></div>
+      <div class="stat"><b>${T.length}</b><span>topics</span></div>
       <div class="stat"><b>${done}/${ex.length}</b><span>exercises done</span></div>
-      <div class="stat"><b>${known}/${CARDS.length}</b><span>cards known</span></div>
-      <div class="stat"><b>${R.length}</b><span>texts to read</span></div>
+      <div class="stat"><b>${known}/${D.length}</b><span>cards known</span></div>
+      <div class="stat"><b>${RR().length}</b><span>texts to read</span></div>
     </div>
   </section>
-  ${A12L.length?`<a class="a12banner" href="#a12-${A12L[A12L.length-1].id}"><span class="tag">A1.2 · Neu</span><b>Lektion ${+A12L[A12L.length-1].id}: ${A12L[A12L.length-1].title}</b><span>${A12L[A12L.length-1].date} · ${A12L[A12L.length-1].pages} →</span></a>`:''}
+  ${last&&LV!=='A1.1'?`<a class="a12banner" href="#a12-${last.id}"><span class="tag">A1.2 · Neu</span><b>Lektion ${+last.id}: ${last.title}</b><span>${last.date} · ${last.pages} → already added to the topics, tagged <i class="lvtag">${lTag(last)}</i></span></a>`:''}
   ${(()=>{const r=recs(1)[0];return r?`<section class="panel todo"><span class="tag">🎯 Next for you</span><b>${esc(r.s.label)}</b><span class="muted">${skReason(r.s,r.x)}</span><div class="row-btns"><a class="btn sm" href="#quiz">Smart Quiz</a><a class="btn sm ghost" href="${readHref(r.s)}">📖 Read</a></div></section>`:'';})()}
   <div class="tiles">
-    ${tile('#quiz','🎯','Quiz',bank().length+' questions · see your progress and what to review')}
-    ${tile('#learn','📘','Lernen','Every topic, by subject, from sounds to war / hatte.')}
-    ${tile('#practice','✏️','Üben','Exercises with answers and short explanations.',ex.length?done/ex.length:0)}
+    ${tile('#quiz','🎯','Quiz',bankLv().length+' questions · see your progress and what to review')}
+    ${tile('#learn','📘','Lernen','Every topic, from sounds to the Dativ.')}
+    ${tile('#practice','✏️','Üben','Exercises by topic, with answers and short explanations.',ex.length?done/ex.length:0)}
     ${tile('#read','📖','Lesen & Hören','Short texts read aloud sentence by sentence.')}
     ${tile('#sounds','🔊','Aussprache','Letters, umlauts and combinations with audio.')}
-    ${tile('#cards','🃏','Karteikarten','Random flashcards: verbs, time, articles, phrases.',CARDS.length?known/CARDS.length:0)}
+    ${tile('#cards','🃏','Karteikarten','Random flashcards from every topic.',D.length?known/D.length:0)}
     ${tile('#exam','⏱️','Probetest','A fresh 20-question test + a writing task, 60 minutes.')}
-    ${tile('#links','🔗','Links','DW videos, dictionaries with audio, more practice.')}
+    ${tile('#notes','📝','Notes & Highlights','Everything you marked, in one list.')}
   </div>
-  <section class="panel"><h2 style="margin-bottom:8px">Continue with a topic</h2><div class="chips">${L.map(t=>`<a class="chip" href="#learn-${t.num}">${t.num} · ${strip(t.title)}</a>`).join('')}</div></section>`;
+  <section class="panel"><h2 style="margin-bottom:8px">Continue with a topic</h2><div class="chips">${T.map(t=>`<a class="chip" href="#learn-${t.num}">${t.num} · ${strip(t.title)}${t.hasNew&&LV!=='A1.1'?' <i class="lvdot">A1.2</i>':''}</a>`).join('')}</div></section>`;
 }
 const tile=(href,ic,t,s,p)=>`<a class="tile" href="${href}"><span class="ic">${ic}</span><b>${t}</b><span>${s}</span>${p!==undefined?`<div class="bar"><i style="width:${Math.round(p*100)}%"></i></div>`:''}</a>`;
 
 /* ---------- LEARN ---------- */
 function learn(a){
+  const T=tops();
   if(!a[0]){
-    app.innerHTML=`<div class="pagehead"><span class="crumbs">Lernen</span><h1>Lernen · Learn</h1><p>The complete review, ordered by topic. Tap a German word in a table to hear it, or select any text and press 🔊.</p></div>
-    <div class="tiles">${L.map(t=>`<a class="tile" href="#learn-${t.num}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${t.num}</span><b>${t.title}</b><span>${esc(t.sub)} · ${t.sections.length} section${t.sections.length>1?'s':''}</span></a>`).join('')}</div>`;return;}
-  const i=L.findIndex(t=>t.num===a[0]);if(i<0)return go('learn');const t=L[i];
-  const prac=(LINKMAP[t.num]||[]).map(([s,u])=>{const un=unitOf(s,u);return un?`<a class="chip" href="#practice-${s}-${u}">${SETS[s].name} · ${u} ${strip(un.title)}</a>`:'';}).join('');
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">Lernen</span><h1>Lernen · Learn</h1><p>${LV==='A1.1'?'Only A1.1 (Chapters 1–6).':'Everything learned so far, by topic. New things from A1.2 lessons go straight into the right topic, with a small tag like <span class="lvtag">A1.2 · L1</span>.'} Tap a German word in a table to hear it, or select any text.</p></div>
+    <div class="tiles">${T.map(t=>`<a class="tile" href="#learn-${t.num}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${t.num}</span><b>${t.title}</b><span>${esc(t.sub)} · ${t.sections.length} section${t.sections.length>1?'s':''}</span>${LV!=='A1.1'&&topicTags(t).length?`<span>${topicTags(t).map(x=>`<i class="lvtag">${x}</i>`).join(' ')}</span>`:''}</a>`).join('')}</div>`;return;}
+  const i=T.findIndex(t=>t.num===a[0]);if(i<0)return go('learn');const t=T[i];
+  const nEx=allEx().filter(e=>e.cat===t.num).length;
+  const sks=(QZD.skills||[]).filter(s=>lvOK(s.lvl)&&skillTopic(s)===t.num);
   app.innerHTML=`<div class="split">
-    <aside class="side"><span class="sh">Topics</span>${L.map(x=>`<a href="#learn-${x.num}" class="${x.num===t.num?'on':''}"><span class="n">${x.num}</span>${x.title}</a>`).join('')}
-      <span class="sh">In this topic</span>${t.sections.map((s,k)=>`<a href="javascript:void 0" data-jump="${k}"><span class="n">${s.n}</span>${s.title}</a>`).join('')}</aside>
+    <aside class="side"><span class="sh">Topics</span>${T.map(x=>`<a href="#learn-${x.num}" class="${x.num===t.num?'on':''}"><span class="n">${x.num}</span>${x.title}</a>`).join('')}
+      <span class="sh">In this topic</span>${t.sections.map((s,k)=>`<a href="javascript:void 0" data-jump="${k}"><span class="n">${s.n}</span>${s.title}${s.tag?` <i class="lvdot">${s.tag.replace('A1.2 · ','')}</i>`:''}</a>`).join('')}</aside>
     <div class="learn" style="display:flex;flex-direction:column;gap:16px">
       <div class="pagehead"><span class="crumbs"><a href="#learn">Lernen</a> / Topic ${t.num}</span><h1>${t.title}</h1><p>${esc(t.sub)}</p></div>
       ${novoice()}
-      <div class="topic-practice panel"><b>Practise this topic →</b>${prac||'<span class="muted">See Üben</span>'}</div>
-      ${t.sections.map((s,k)=>`<section id="sec-${k}"><h2><span class="n">${s.n}</span>${s.title}</h2>${s.html}</section>`).join('')}
-      <div class="pager">${i>0?`<a class="btn ghost" href="#learn-${L[i-1].num}">← ${strip(L[i-1].title)}</a>`:'<span></span>'}${i<L.length-1?`<a class="btn" href="#learn-${L[i+1].num}">${strip(L[i+1].title)} →</a>`:''}</div>
+      <div class="topic-practice panel"><b>Practise this topic →</b>${nEx?`<a class="chip" href="#practice-${t.num}">✏️ Üben · ${nEx} exercises</a>`:''}${sks.map(s=>`<button class="chip" data-sk="${s.id}">🎯 Quiz · ${esc(s.label)}</button>`).join('')}${!nEx&&!sks.length?'<span class="muted">See Üben</span>':''}</div>
+      ${t.sections.map((s,k)=>`<section id="sec-${k}"${s.tag?' class="isnew"':''}><h2><span class="n">${s.n}</span>${s.title}${tagHTML(s.tag,s.src)}</h2>${s.html}</section>`).join('')}
+      <div class="pager">${i>0?`<a class="btn ghost" href="#learn-${T[i-1].num}">← ${strip(T[i-1].title)}</a>`:'<span></span>'}${i<T.length-1?`<a class="btn" href="#learn-${T[i+1].num}">${strip(T[i+1].title)} →</a>`:''}</div>
     </div></div>`;
   $$('[data-jump]').forEach(x=>x.onclick=()=>$('#sec-'+x.dataset.jump).scrollIntoView({behavior:'smooth',block:'start'}));
+  $$('.topic-practice [data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,qN()));
   if(a[1]!=null&&$('#sec-'+a[1])){const sec=$('#sec-'+a[1]);setTimeout(()=>{sec.scrollIntoView({block:'start'});window.scrollBy(0,-70);sec.classList.add('flash');setTimeout(()=>sec.classList.remove('flash'),1800);},60);}
-  $$('.learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>say(el.textContent,el)));
+  $$('.learn .cell, .learn .fix .ok, .learn .ck span, .learn .day b, .learn .season b, .learn .num .w, .learn .ords div, .learn .letter p').forEach(el=>el.addEventListener('click',()=>{if(document.getSelection().toString().trim())return;say(el.textContent,el);}));
 }
 
-/* ---------- PRACTICE ---------- */
+/* ---------- PRACTICE (by topic) ---------- */
 function practice(a){
-  const set=a[0],unit=a[1];
-  if(!set||!P[set]){
-    app.innerHTML=`<div class="pagehead"><span class="crumbs">Üben</span><h1>Üben · Practice</h1><p>Two collections. Every exercise: type or think your answer, then press <b>Check</b>. The answer opens with Words · Say it · Rule · Tip.</p></div>
-    ${Object.keys(P).map(s=>`<section class="panel"><h2>${SETS[s].name}</h2><p class="muted" style="color:var(--muted);margin:4px 0 10px">${SETS[s].desc}</p><div class="tiles">${P[s].map(u=>{const d=u.ex.filter(e=>ST.done[exId(s,e.n)]).length;return `<a class="tile" href="#practice-${s}-${u.num}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${u.num}</span><b>${u.title}</b><span>${u.ex.length} exercises · ${esc(u.sub)}</span><div class="bar"><i style="width:${Math.round(d/u.ex.length*100)}%"></i></div></a>`;}).join('')}</div></section>`).join('')}`;return;}
-  const units=P[set];const u=unitOf(set,unit)||units[0];const ui=units.indexOf(u);
+  if(a[0]&&P[a[0]]){const u=unitOf(a[0],a[1]);return go('practice-'+(u?catOf(a[0],u.ex[0].n):'01'));}
+  const ex=allEx();
+  const cats=PCAT.map(c=>({...c,ex:ex.filter(e=>e.cat===c.id).sort((x,y)=>x.o-y.o)})).filter(c=>c.ex.length);
+  const dn=c=>c.ex.filter(e=>ST.done[exId(e.set,e.n)]).length;
+  if(!a[0]){
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">Üben</span><h1>Üben · Practice</h1><p>All exercises, sorted by topic. Type or think your answer, then press <b>Check</b>: the answer opens with Words · Say it · Rule · Tip. ${LV!=='A1.1'?'Exercises from A1.2 lessons carry a small tag.':''}</p></div>
+    <div class="tiles">${cats.map(c=>`<a class="tile" href="#practice-${c.id}"><span class="ic" style="font:800 1rem var(--mono);color:var(--muted)">${/^\d/.test(c.id)?c.id:c.id==='w'?'✍':c.id==='r'?'📖':'★'}</span><b>${c.title}</b><span>${c.ex.length} exercises${c.ex.some(e=>e.tag)&&LV!=='A1.1'?` · ${[...new Set(c.ex.filter(e=>e.tag).map(e=>e.tag))].map(x=>`<i class="lvtag">${x}</i>`).join(' ')}`:''}</span><div class="bar"><i style="width:${Math.round(dn(c)/c.ex.length*100)}%"></i></div></a>`).join('')}</div>`;return;}
+  const ci=Math.max(0,cats.findIndex(c=>c.id===a[0]));const c=cats[ci];
+  const lab=/^\d/.test(c.id)?String(+c.id):c.id.toUpperCase();
+  const lt=c.learn&&TOP.find(t=>t.num===c.learn);
   app.innerHTML=`<div class="split">
-    <aside class="side"><span class="sh">${SETS[set].name}</span>${units.map(x=>{const d=x.ex.every(e=>ST.done[exId(set,e.n)]);return `<a href="#practice-${set}-${x.num}" class="${x===u?'on':''}"><span class="n">${x.num}</span>${x.title}${d?'<span class="done-tick">✓</span>':''}</a>`;}).join('')}
-    <span class="sh">Other set</span>${Object.keys(P).filter(s=>s!==set).map(s=>`<a href="#practice-${s}-${P[s][0].num}"><span class="n">→</span>${SETS[s].name}</a>`).join('')}</aside>
+    <aside class="side"><span class="sh">Üben · Topics</span>${cats.map(x=>`<a href="#practice-${x.id}" class="${x===c?'on':''}"><span class="n">${/^\d/.test(x.id)?x.id:x.id==='w'?'✍':x.id==='r'?'📖':'★'}</span>${x.title}${dn(x)===x.ex.length?'<span class="done-tick">✓</span>':''}</a>`).join('')}</aside>
     <div style="display:flex;flex-direction:column;gap:14px">
-      <div class="pagehead"><span class="crumbs"><a href="#practice">Üben</a> / ${SETS[set].name} / ${u.num}</span><h1>${u.title}</h1><p>${esc(u.sub)} · ${u.ex.length} exercises</p>
-      ${(()=>{const lt=Object.entries(LINKMAP).filter(([t,arr])=>arr.some(([s2,u2])=>s2===set&&u2===u.num)).map(([t])=>L.find(x=>x.num===t)).filter(Boolean);return lt.length?`<div class="row-btns">${lt.map(t=>`<a class="chip" href="#learn-${t.num}">📖 Explanation: ${t.title}</a>`).join('')}</div>`:'';})()}
+      <div class="pagehead"><span class="crumbs"><a href="#practice">Üben</a> / ${esc(strip(c.title))}</span><h1>${c.title}</h1><p>${esc(c.sub||'')} · ${c.ex.length} exercises · ${dn(c)} done</p>
+      ${lt?`<div class="row-btns"><a class="chip" href="#learn-${lt.num}">📖 Explanation: ${lt.title}</a></div>`:''}
       <div class="row-btns"><button class="btn sm ghost" id="openAll">Show all answers</button><button class="btn sm ghost" id="closeAll">Hide all answers</button></div></div>
-      <div class="exlist">${u.ex.map(e=>exCard(set,e)).join('')}</div>
-      <div class="pager">${ui>0?`<a class="btn ghost" href="#practice-${set}-${units[ui-1].num}">← ${strip(units[ui-1].title)}</a>`:'<span></span>'}${ui<units.length-1?`<a class="btn" href="#practice-${set}-${units[ui+1].num}">${strip(units[ui+1].title)} →</a>`:''}</div>
+      <div class="exlist">${c.ex.map((e,k)=>exCard(e.set,e,lab+'.'+(k+1),e.tag)).join('')}</div>
+      <div class="pager">${ci>0?`<a class="btn ghost" href="#practice-${cats[ci-1].id}">← ${strip(cats[ci-1].title)}</a>`:'<span></span>'}${ci<cats.length-1?`<a class="btn" href="#practice-${cats[ci+1].id}">${strip(cats[ci+1].title)} →</a>`:''}</div>
     </div></div>`;
   wireCards();
   $('#openAll').onclick=()=>$$('.excard').forEach(c=>openCard(c,true));
   $('#closeAll').onclick=()=>$$('.excard').forEach(c=>c.classList.remove('open'));
 }
-function exCard(set,e){
+function exCard(set,e,disp,tag){
   const id=exId(set,e.n);let body=e.body;
-  body=body.replace(/<span class="blank"><\/span>/g,'<input class="gap" type="text" autocomplete="off" spellcheck="false">');
+  body=body.replace(/<span class="blank( wide)?"><\/span>/g,(m,w)=>`<input class="gap${w?' wide':''}" type="text" autocomplete="off" spellcheck="false">`);
   body=body.replace(/<div class="lines">(<i><\/i>)+<\/div>/g,'<textarea placeholder="Schreib hier …" spellcheck="false"></textarea>');
   body=body.replace(/<div class="formgrid">([\s\S]*?)<\/div>/g,(m,inner)=>'<div class="formgrid">'+inner.replace(/<i><\/i>/g,'<input type="text" autocomplete="off">')+'</div>');
   return `<article class="excard${ST.done[id]?' isdone':''}" data-id="${id}" data-key="${(e.key||[]).join('')}">
-    <h3><span class="n">${e.n}</span>${e.title}${e.src?`<span class="src">${esc(e.src)}</span>`:''}</h3>
+    <h3><span class="n">${disp||e.n}</span>${e.title}${tag&&LV!=='A1.1'?`<span class="lvtag">${tag}</span>`:''}</h3>
     ${e.inst?`<p class="inst">${e.inst}</p>`:''}<div class="exbody">${body}</div>
     <div class="row-btns"><button class="btn sm chk">Check</button><button class="btn sm ghost dn">${ST.done[id]?'✓ Done':'Mark as done'}</button><span class="mcqscore"></span></div>
     <div class="ans">${e.ans}</div></article>`;
@@ -241,12 +282,13 @@ function wireCards(){
 
 /* ---------- READ ---------- */
 function read(a){
-  const id=a.join('-');
-  if(!id){app.innerHTML=`<div class="pagehead"><span class="crumbs">Lesen &amp; Hören</span><h1>Lesen &amp; Hören</h1><p>Short A1 texts (some with a hospital theme). Listen first without reading, then read along, then answer the questions. Tap any sentence to hear it alone.</p></div>
-    <div class="tiles">${R.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics)}</span></a>`).join('')}</div>`;return;}
-  const i=R.findIndex(r=>r.id===id);if(i<0)return go('read');const r=R[i];
-  textBlock(r,app,`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}</h1><p>${esc(r.topics)}</p></div>`,`<div class="pager">${i>0?`<a class="btn ghost" href="#read-${R[i-1].id}">← ${esc(R[i-1].title)}</a>`:'<span></span>'}${i<R.length-1?`<a class="btn" href="#read-${R[i+1].id}">${esc(R[i+1].title)} →</a>`:''}</div>`);
+  const id=a.join('-');const RL=RR();
+  if(!id){app.innerHTML=`<div class="pagehead"><span class="crumbs">Lesen &amp; Hören</span><h1>Lesen &amp; Hören</h1><p>Short A1 texts. Listen first without reading, then read along, then answer the questions. Tap a sentence to hear it; select a word to hear or translate just that word.</p></div>
+    <div class="tiles">${RL.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics.replace(/^A1\.2 · L\d+ · /,''))}</span>${r.tag?`<span><i class="lvtag">${r.tag}</i></span>`:''}</a>`).join('')}</div>`;return;}
+  const i=RL.findIndex(r=>r.id===id);if(i<0)return go('read');const r=RL[i];
+  textBlock(r,app,`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}${r.tag?tagHTML(r.tag):''}</h1><p>${esc(r.topics)}</p></div>`,`<div class="pager">${i>0?`<a class="btn ghost" href="#read-${RL[i-1].id}">← ${esc(RL[i-1].title)}</a>`:'<span></span>'}${i<RL.length-1?`<a class="btn" href="#read-${RL[i+1].id}">${esc(RL[i+1].title)} →</a>`:''}</div>`);
 }
+const selActive=()=>{const s=document.getSelection();return s&&s.toString().trim().length>0;};
 function textBlock(r,box,head,foot){
   const sents=r.text.match(/[^.!?]+[.!?]+[“"]?\s*/g)||[r.text];
   box.innerHTML=`${head}
@@ -255,9 +297,12 @@ function textBlock(r,box,head,foot){
   <div class="rtext" id="rt">${sents.map((s,k)=>`<span class="snt" data-k="${k}">${esc(s)}</span>`).join('')}</div>
   <p class="gloss-box">${esc(r.gloss)}</p>
   <section class="panel"><h2>Fragen</h2><div class="qa" style="margin-top:8px">${r.q.map(([q,an],k)=>`<details><summary>${k+1}. ${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
-  <section class="panel"><h2>Find in the text</h2><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
+  <section class="panel"><h2>Find in the text</h2><p class="muted" style="margin:2px 0 6px;font-size:.88rem">The answers list <b>everything</b> in the text, even when the task asks for only a few.</p><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
   ${foot||''}`;
-  $$('.snt',box).forEach(s=>s.onclick=()=>say(s.textContent,s));
+  /* a click reads the sentence; a selection (a word or part of a sentence) is left for 🔊 / 🌐 / 📝 */
+  let downAt=null;
+  $$('.snt',box).forEach(s=>{s.addEventListener('mousedown',e=>{downAt=[e.clientX,e.clientY];});
+    s.onclick=e=>{const moved=downAt&&Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4;if(moved||selActive()||e.detail>1)return;say(s.textContent,s);};});
   $('#playAll',box).onclick=()=>sayList($$('.snt',box).map(s=>[s.textContent,s]));
   $('#hide',box).onchange=e=>{$('#rt',box).style.filter=e.target.checked?'blur(7px)':'';};
 }
@@ -274,7 +319,8 @@ function sounds(){
   ${sec('comb','4 · Letter combinations','The key to reading correctly.',1)}
   ${sec('cons','5 · Tricky consonants','',1)}
   ${sec('pairs','6 · Pairs that sound different','Listen, then repeat both.',1)}
-  ${sec('sent','7 · Sentences from the course','Shadowing: play, pause, repeat at the same speed.',1)}`;
+  ${sec('sent','7 · Sentences from the course','Shadowing: play, pause, repeat at the same speed.',1)}
+  ${LV!=='A1.1'?A12L.filter(l=>(l.sounds||[]).length).map(l=>sec('a12'+l.id,`${7+(+l.id)} · New in ${lTag(l)} <span class="lvtag">${lTag(l)}</span>`,esc(l.title.replace(/&amp;/g,'&')),1)).join(''):''}`;
   const card=(id,big,nm,hint,words,sayL,cls)=>{const c=document.createElement('div');c.className='scard'+(cls?' '+cls:'');
     c.innerHTML=`<b>${big}</b>${nm?`<span class="nm">${nm}</span>`:''}${hint?`<span class="hint">${hint}</span>`:''}${words&&words.length?`<div class="ex">${words.map(w=>`<span>${w}</span>`).join('')}</div>`:''}`;
     c._say=sayL;c.onclick=e=>{if(e.target.tagName==='SPAN'&&e.target.parentElement.classList.contains('ex')){e.stopPropagation();say(e.target.textContent,e.target);return;}sayList(sayL.map(s=>[s,c]));};
@@ -286,45 +332,49 @@ function sounds(){
   (S.CONS||[]).forEach(([l,h,ws])=>card('cons',l,'',h,ws,ws));
   (S.PAIRS||[]).forEach(([l,h,ws])=>card('pairs',l,'',h,ws,[...ws,...ws]));
   (S.SENT||[]).forEach(([s])=>{const c=document.createElement('div');c.className='scard';c.innerHTML=`<span style="font-weight:700">${s}</span>`;c._say=[s];c.onclick=()=>say(s,c);$('#s-sent').appendChild(c);});
+  if(LV!=='A1.1')A12L.forEach(l=>(l.sounds||[]).forEach(([lb,h,ws])=>card('a12'+l.id,lb,'',h,ws,ws)));
   $$('.play').forEach(b=>b.onclick=()=>{const items=[];$$('#s-'+b.dataset.sec+' .scard').forEach(c=>(c._say||[]).forEach(s=>items.push([s,c])));sayList(items);});
 }
 
-/* ---------- FLASHCARDS ---------- */
+/* ---------- FLASHCARDS (all topics; A1.2 cards tagged) ---------- */
 function cards(){
-  const cats=['All',...new Set(CARDS.map(c=>c[0]))];
-  const pool=()=>CARDS.map((c,i)=>i).filter(i=>ST.cat==='All'||CARDS[i][0]===ST.cat);
+  const D=DECK(),byK={};D.forEach(x=>byK[x.k]=x);
+  const cats=['All',...new Set(D.map(x=>x.c[0]))];if(!cats.includes(ST.cat))ST.cat='All';
+  const pool=()=>D.filter(x=>ST.cat==='All'||x.c[0]===ST.cat).map(x=>x.k);
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
-  const newQ=()=>{ST.queue=shuffle(pool().filter(i=>!ST.known[i]));save();};
-  app.innerHTML=`<div class="pagehead"><span class="crumbs">Karteikarten</span><h1>Karteikarten · Flashcards</h1><p>Random order. "Again" brings the card back a few cards later; "I knew it" removes it from this round. Progress is saved on this device.</p></div>
+  ST.queue=(ST.queue||[]).map(String);
+  {const pk=pool(),miss=pk.filter(k=>!ST.known[k]&&!ST.queue.includes(k));miss.forEach(k=>ST.queue.splice(Math.floor(Math.random()*(ST.queue.length+1)),0,k));}
+  const newQ=()=>{ST.queue=shuffle(pool().filter(k=>!ST.known[k]));save();};
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Karteikarten</span><h1>Karteikarten · Flashcards</h1><p>Random order, all topics${LV==='A1.1'?' (A1.1 only)':''}. "Again" brings the card back a few cards later; "I knew it" removes it from this round. Progress is saved to your account.</p></div>
   <div class="chips" id="cats"></div><div class="tile" style="padding:8px 14px;cursor:default"><div class="bar" style="margin:0"><i id="fcbar"></i></div><span id="fcstat" style="font:500 .8rem var(--mono)"></span></div>
   <div class="fc" id="fc"><span class="cat" id="fcat"></span><div class="front" id="ffront"></div><div class="back"><div class="a" id="fans"></div><div class="t" id="ftip"></div><button class="btn sm ghost" id="fsay" style="margin-top:10px">🔊 Hear the answer</button></div><div class="hintline">tap to show the answer</div></div>
   <div class="fcbtns" id="fcb"></div><div class="row-btns" style="justify-content:center"><button class="ghostbtn" id="fcreset">Reset progress</button></div>`;
   let flipped=false;
   function draw(){
-    $('#cats').innerHTML=cats.map(c=>{const ids=CARDS.map((x,i)=>c==='All'||x[0]===c?i:-1).filter(i=>i>=0);return `<button class="chip${c===ST.cat?' on':''}" data-c="${c}">${c} ${ids.filter(i=>ST.known[i]).length}/${ids.length}</button>`;}).join('');
+    $('#cats').innerHTML=cats.map(c=>{const ks=D.filter(x=>c==='All'||x.c[0]===c).map(x=>x.k);return `<button class="chip${c===ST.cat?' on':''}" data-c="${c}">${c} ${ks.filter(k=>ST.known[k]).length}/${ks.length}</button>`;}).join('');
     $$('#cats .chip').forEach(b=>b.onclick=()=>{ST.cat=b.dataset.c;newQ();draw();});
-    const p=pool(),k=p.filter(i=>ST.known[i]).length;$('#fcbar').style.width=(p.length?k/p.length*100:0)+'%';$('#fcstat').textContent=k+' / '+p.length+' known · '+ST.queue.length+' left in this round';
-    ST.queue=ST.queue.filter(i=>p.includes(i)&&!ST.known[i]);if(!ST.queue.length&&k<p.length)newQ();
+    const p=pool(),k=p.filter(x=>ST.known[x]).length;$('#fcbar').style.width=(p.length?k/p.length*100:0)+'%';$('#fcstat').textContent=k+' / '+p.length+' known · '+ST.queue.length+' left in this round';
+    ST.queue=ST.queue.filter(x=>p.includes(x)&&!ST.known[x]);if(!ST.queue.length&&k<p.length)newQ();
     flipped=false;$('#fc').classList.remove('flipped');
-    if(!ST.queue.length){$('#ffront').textContent='Deck done ✓';$('#fcat').textContent=ST.cat;$('#fcb').innerHTML='<button class="show" id="again2">Shuffle and start again</button>';$('#again2').onclick=()=>{p.forEach(i=>delete ST.known[i]);newQ();draw();};return;}
-    const c=CARDS[ST.queue[0]];$('#fcat').textContent=c[0];$('#ffront').innerHTML=c[1];$('#fans').innerHTML=c[2];$('#ftip').innerHTML=c[3]||'';
+    if(!ST.queue.length){$('#ffront').textContent='Deck done ✓';$('#fcat').textContent=ST.cat;$('#fcb').innerHTML='<button class="show" id="again2">Shuffle and start again</button>';$('#again2').onclick=()=>{p.forEach(x=>delete ST.known[x]);newQ();draw();};return;}
+    const x=byK[ST.queue[0]],c=x.c;$('#fcat').innerHTML=esc(c[0])+(x.tag&&LV!=='A1.1'?` <i class="lvtag">${x.tag}</i>`:'');$('#ffront').innerHTML=c[1];$('#fans').innerHTML=c[2];$('#ftip').innerHTML=c[3]||'';
     $('#fcb').innerHTML='<button class="show" id="fshow">Show answer</button>';$('#fshow').onclick=flip;
   }
   function flip(){if(flipped||!ST.queue.length)return;flipped=true;$('#fc').classList.add('flipped');
     $('#fcb').innerHTML='<button class="again" id="fag">✗ Again</button><button class="know" id="fkn">✓ I knew it</button>';
     $('#fag').onclick=()=>{const i=ST.queue.shift();ST.queue.splice(Math.min(ST.queue.length,3+Math.floor(Math.random()*4)),0,i);save();draw();};
     $('#fkn').onclick=()=>{const i=ST.queue.shift();ST.known[i]=1;save();draw();};}
-  $('#fc').onclick=e=>{if(e.target.id==='fsay')return;flip();};
+  $('#fc').onclick=e=>{if(e.target.id==='fsay'||selActive())return;flip();};
   $('#fsay').onclick=()=>say(strip($('#fans').innerHTML),$('#fans'));
-  let armed=false;$('#fcreset').onclick=()=>{if(!armed){armed=true;$('#fcreset').textContent='Tap again to reset';setTimeout(()=>{armed=false;$('#fcreset').textContent='Reset progress';},3000);return;}ST.known={};newQ();$('#fcreset').textContent='Reset progress';draw();};
+  let armed=false;$('#fcreset').onclick=()=>{if(!armed){armed=true;$('#fcreset').textContent='Tap again to reset';setTimeout(()=>{armed=false;$('#fcreset').textContent='Reset progress';},3000);return;}pool().forEach(k=>delete ST.known[k]);newQ();$('#fcreset').textContent='Reset progress';draw();};
   if(!ST.queue.length)newQ();draw();
 }
 
 /* ---------- EXAM ---------- */
 let examTimer=null;
-function mcqPool(){
+function mcqPool(src){
   const out=[];
-  allEx().filter(e=>e.key&&e.key.length).forEach(e=>{
+  (src||allEx()).filter(e=>e.key&&e.key.length).forEach(e=>{
     const d=document.createElement('div');d.innerHTML=e.body.replace(/<span class="blank"><\/span>/g,'_____');const a=document.createElement('div');a.innerHTML=e.ans;
     const why=$$('ol.whyl li',a).map(li=>li.textContent);
     $$('.mcq > div',d).forEach((q,qi)=>{const stem=$('p',q).textContent.replace(/^\d+\.\s*/,'');const opts=$$('.opts span',q).map(s=>s.textContent.replace(/^[a-d]\)\s*/,''));const k='abcd'.indexOf(e.key[qi]);if(k>=0)out.push({stem,opts,k,why:why[qi]||'',n:e.n,qi});});
@@ -369,7 +419,7 @@ const sayWire=box=>$$('.cell, .letter p',box).forEach(el=>el.addEventListener('c
 function a12(a){
   const N=A12L;
   if(!a[0]){
-    app.innerHTML=`<div class="pagehead"><span class="crumbs">A1.2</span><h1>A1.2 · Lektionen</h1><p>${esc(window.A12.book)}. One page per class, in order. Each lesson: topics with explanation, audio and exercises, texts to read and hear, flashcards and a mixed review. At the end of the level everything also goes into Lernen, Üben, Karten and the Probetest.</p></div>
+    app.innerHTML=`<div class="pagehead"><span class="crumbs">A1.2</span><h1>A1.2 · Lektionen</h1><p>${esc(window.A12.book)}. One page per class, in order. Each lesson: topics with explanation, audio and exercises, texts to read and hear, flashcards and a mixed review. Everything from each lesson is also added straight away to the general topics (Lernen, Üben, Quiz, Karten, Lesen &amp; Hören, Aussprache, Probetest) with a tag like <span class="lvtag">A1.2 · L1</span>.</p></div>
     ${N.length?`<div class="lessonlist">${N.slice().reverse().map(l=>{const ex=a12Ex(l),d=ex.filter(e=>ST.done[e.id]).length;return `<a class="lesson" href="#a12-${l.id}"><span class="num">${+l.id}</span><div><b>${l.title}${l.new&&l===N[N.length-1]?' <span class="neu">Neu</span>':''}</b><span>${l.date} · ${esc(l.chapter)} · ${esc(l.pages)}</span><span>${l.topics.map(t=>t.title).join(' · ')}</span><div class="bar"><i style="width:${ex.length?Math.round(d/ex.length*100):0}%"></i></div></div></a>`;}).join('')}</div>`:'<p class="panel">The first lesson appears here after the first class.</p>'}`;return;}
   const li=N.findIndex(l=>l.id===a[0]);if(li<0)return go('a12');const l=N[li];
   const sub=a[1]||'',tp=l.topics.find(t=>t.id===sub);
@@ -446,10 +496,12 @@ const DAY=864e5,BOXDAYS=[0,1,3,7,16];
 let QB=null;
 function bank(){
   if(QB)return QB;
-  const old=mcqPool().map(p=>{const id='p'+p.n+'-'+p.qi,sk=QZD.tags[id];if(!sk)return null;
+  const old=mcqPool(EXALL).map(p=>{const id='p'+p.n+'-'+p.qi,sk=QZD.tags[id];if(!sk)return null;
     const o=[p.opts[p.k],...p.opts.filter((x,j)=>j!==p.k)];return {id,sk,d:1,q:p.stem.replace(/_{3,}/g,'___'),o,x:p.why,old:1};}).filter(Boolean);
   QB=[...QZD.q,...old].filter(q=>SK[q.sk]);return QB;
 }
+const skOK=s=>s&&lvOK(s.lvl);
+const bankLv=()=>bank().filter(q=>skOK(SK[q.sk]));
 const qrec=id=>(ST.qs||{})[id];
 const isDue=r=>r&&Date.now()-r.t>=BOXDAYS[r.b||0]*DAY;
 function skStat(sk){
@@ -460,7 +512,6 @@ function skStat(sk){
   return {total:qs.length,seen,n,c,wrong,last,mastery,acc,days,st};
 }
 const STLABEL={new:'Not started',weak:'Weak',prog:'In progress',good:'Good',strong:'Strong'};
-const latestLvl=()=>A12L.length?'A1.2':'A1.1';
 function skScore(s,x){
   const latest=s.lvl==='A1.2'&&s.route.startsWith('a12-'+(A12L.length?A12L[A12L.length-1].id:''))?.6:0;
   if(!x.n)return s.imp+.2+latest;
@@ -473,13 +524,17 @@ function skReason(s,x){
   if(x.days>=7&&x.mastery>=.5)r.push(`not practised for ${Math.round(x.days)} days`);
   return r.join(' · ');
 }
-function recs(k=3){return QZD.skills.map(s=>{const x=skStat(s.id);return {s,x,score:skScore(s,x)};}).sort((a,b)=>b.score-a.score).slice(0,k);}
-const readHref=s=>'#'+s.route+(s.sec!=null?'-'+s.sec:'');
+function recs(k=3){return QZD.skills.filter(skOK).map(s=>{const x=skStat(s.id);return {s,x,score:skScore(s,x)};}).sort((a,b)=>b.score-a.score).slice(0,k);}
+function skillTopic(s){if(s.route.startsWith('learn-'))return s.route.slice(6,8);const m=s.route.match(/^a12-(\d+)-(\w+)/);if(m){const l=A12L.find(x=>x.id===m[1]);const tp=l&&l.topics.find(t=>t.id===m[2]);return tp&&tp.home;}return null;}
+function readHref(s){
+  if(s.route.startsWith('a12-')&&LV!=='A1.1'){const t=TOP.find(t=>t.sections.some(x=>x.src==='#'+s.route));if(t)return '#learn-'+t.num+'-'+t.sections.findIndex(x=>x.src==='#'+s.route);}
+  return '#'+s.route+(s.sec!=null?'-'+s.sec:'');}
 const stars=n=>'★'.repeat(n)+'<span style="opacity:.25">'+'★'.repeat(3-n)+'</span>';
+const qN=()=>{let n=20;try{n=+sessionStorage.getItem('md-qn')||20;}catch(e){}return n;};
 
 function pickSmart(N){
   const score={};QZD.skills.forEach(s=>score[s.id]=skScore(s,skStat(s.id)));
-  const pool=bank().map(q=>{const r=qrec(q.id),s=SK[q.sk];let w;
+  const pool=bankLv().map(q=>{const r=qrec(q.id),s=SK[q.sk];let w;
     if(!r)w=1+s.imp*.7;else if(r.l===0)w=6;else if(isDue(r))w=3+(4-(r.b||0))*.5;else w=.15;
     return {q,w:w*(1+score[q.sk]/5)};});
   return weighted(pool,N,Math.max(3,Math.ceil(N/6)));
@@ -494,20 +549,38 @@ function weighted(pool,N,cap){
 function pickMode(mode,arg,N){
   const B=bank();
   if(mode==='smart')return pickSmart(N);
-  if(mode==='mistakes')return B.filter(q=>{const r=qrec(q.id);return r&&r.l===0;}).sort((a,b)=>qrec(b.id).t-qrec(a.id).t).slice(0,N).sort(()=>Math.random()-.5);
+  if(mode==='mistakes')return bankLv().filter(q=>{const r=qrec(q.id);return r&&r.l===0;}).sort((a,b)=>qrec(b.id).t-qrec(a.id).t).slice(0,N).sort(()=>Math.random()-.5);
   if(mode==='list')return arg.split('.').map(id=>B.find(q=>q.id===id)).filter(Boolean);
   if(mode==='skill'){const pool=B.filter(q=>q.sk===arg).map(q=>{const r=qrec(q.id);return {q,w:!r?3:r.l===0?5:isDue(r)?3:1};});return weighted(pool,N,N);}
-  const pool=B.filter(q=>arg==='all'||SK[q.sk].lvl===arg).map(q=>({q,w:1}));return weighted(pool,N,Math.max(3,Math.ceil(N/5)));
+  const pool=B.filter(q=>arg==='all'?skOK(SK[q.sk]):SK[q.sk].lvl===arg).map(q=>({q,w:1}));return weighted(pool,N,Math.max(3,Math.ceil(N/5)));
 }
+/* question types: the same question can come as choose / write / listen / build-the-sentence */
+const hasVoice=()=>!!(synth&&voices.length);
+const VLABEL={mc:'Choose the answer',type:'✎ Write the missing part',listen:'🔊 Listen and choose what you heard',listentype:'🔊 Listen and write the missing word',order:'🧩 Put the words in order'};
+function variantOf(q,mode){
+  const gaps=(q.q.match(/___/g)||[]).length;
+  if(q.t)return gaps===1&&hasVoice()&&Math.random()<.35?'listentype':'type';
+  const a=q.o[0],one=gaps===1&&!/[…–]/.test(a);
+  const full=one?fillStem(q,a):'';const wc=full?full.split(/\s+/).length:0;
+  const r=Math.random();
+  if(one&&a.length<=24&&r<.22)return 'type';
+  if(one&&hasVoice()&&wc>=2&&r<.40)return 'listen';
+  if(one&&wc>=4&&wc<=10&&r<.56)return 'order';
+  return 'mc';
+}
+const fullOf=q=>q.o?fillStem(q,q.o[0]):fillStem(q,q.t[0]);
 /* session lives in sessionStorage so "Full explanation" → back works */
 const QK='md-quiz';
 const getS=()=>{try{return JSON.parse(sessionStorage.getItem(QK)||'null');}catch(e){return null;}};
 const putS=s=>{try{sessionStorage.setItem(QK,JSON.stringify(s));}catch(e){}window.__qz=s;};
 const sess=()=>getS()||window.__qz||null;
 function startQuiz(mode,arg,N){
-  const qs=pickMode(mode,arg,N);
+  const qs=pickMode(mode,arg,N||qN());
   if(!qs.length){alertBox(mode==='mistakes'?'No mistakes saved yet. Do a Smart Quiz first.':'No questions here yet.');return;}
-  putS({mode,arg,ids:qs.map(q=>q.id),ord:qs.map(q=>q.o?[0,1,2,3].sort(()=>Math.random()-.5):null),i:0,ans:[],t:Date.now()});
+  const vars=qs.map(q=>variantOf(q,mode));
+  const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+  putS({mode,arg,ids:qs.map(q=>q.id),vars,ord:qs.map(q=>q.o?shuffle([0,1,2,3]):null),
+    ws:qs.map((q,k)=>vars[k]==='order'?(()=>{const w=fullOf(q).split(/\s+/);let x;do{x=shuffle(w);}while(w.length>2&&x.join(' ')===w.join(' '));return x;})():null),i:0,ans:[],t:Date.now()});
   setBack(null);location.hash='#quiz-run';if(location.hash==='#quiz-run')route();
 }
 function alertBox(t){const b=$('#qzmsg');if(b){b.textContent=t;b.hidden=false;}}
@@ -522,84 +595,103 @@ function fillStem(q,ansText){let parts=ansText.split(/\s*…\s*/).filter(x=>x&&x
 
 function quiz(a){
   if(a[0]==='run')return quizRun();
-  const all=QZD.skills,B=bank();
+  const all=QZD.skills.filter(skOK),B=bankLv();
   const tot=Object.values(ST.qs||{}),ans=tot.reduce((x,r)=>x+r.n,0),cor=tot.reduce((x,r)=>x+r.c,0);
   const stats=all.map(s=>({s,x:skStat(s.id)}));
   const mist=B.filter(q=>{const r=qrec(q.id);return r&&r.l===0;}).length;
   const strongN=stats.filter(o=>o.x.st==='strong'||o.x.st==='good').length;
   const lvl=a[0]==='A1.1'||a[0]==='A1.2'?a[0]:'all';
-  const groups=[...new Set(all.map(s=>s.group))];
-  app.innerHTML=`<div class="pagehead"><span class="crumbs">Quiz</span><h1>Quiz · Fortschritt</h1><p>${B.length} questions on ${all.length} skills. The site remembers every answer and shows you what to review.</p>
+  const groups=[...new Set(all.map(s=>s.group))];const N=qN();
+  app.innerHTML=`<div class="pagehead"><span class="crumbs">Quiz</span><h1>Quiz · Fortschritt</h1><p>${B.length} questions on ${all.length} skills${LV==='A1.1'?' (A1.1 only)':''}. Questions come in different forms: choose, write, listen, or build the sentence. The site remembers every answer and shows you what to review.</p>
     <div class="qstats"><div><b>${ans}</b><span>answers</span></div><div><b>${ans?Math.round(cor/ans*100):0}%</b><span>correct</span></div><div><b>${strongN}/${all.length}</b><span>skills good or strong</span></div><div><b>${mist}</b><span>mistakes to fix</span></div></div></div>
-  <section class="panel smart"><h2>🎯 Smart Quiz</h2><p>Not sure what to study? Start here. It mixes your mistakes, questions due for review, and important skills you haven't tried yet.</p>
-    <div class="row-btns" id="smartN">${[10,20,30].map(n=>`<button class="btn ${n===20?'':'ghost'}" data-n="${n}">${n} questions</button>`).join('')}</div>
-    <div class="row-btns" style="margin-top:8px"><button class="btn sm ghost" id="qMist" ${mist?'':'disabled'}>❌ Only my mistakes (${mist})</button><button class="btn sm ghost" data-rand="A1.1">🎲 Random A1.1</button>${A12L.length?'<button class="btn sm ghost" data-rand="A1.2">🎲 Random A1.2</button>':''}<button class="btn sm ghost" data-rand="all">🎲 Random all</button></div>
+  <section class="panel smart"><h2>🎯 Start a quiz</h2>
+    <div class="qstep"><span class="qsl">1 · How many questions?</span><div class="seg" id="qnum">${[10,20,30].map(n=>`<a href="javascript:void 0" data-n="${n}" class="${n===N?'on':''}">${n}</a>`).join('')}</div></div>
+    <div class="qstep"><span class="qsl">2 · What to practise?</span>
+      <div class="qmodes"><button class="btn" data-mode="smart">🎯 Smart Quiz<small>your mistakes, what's due, important topics you haven't tried</small></button>
+      <button class="btn ghost" data-mode="mistakes" ${mist?'':'disabled'}>❌ Only my mistakes (${mist})</button>
+      ${LV==='A1.1'?'<button class="btn ghost" data-mode="random" data-arg="A1.1">🎲 Random A1.1</button>':`<button class="btn ghost" data-mode="random" data-arg="all">🎲 Random · everything</button><button class="btn ghost" data-mode="random" data-arg="A1.1">🎲 Random A1.1</button>${A12L.length?'<button class="btn ghost" data-mode="random" data-arg="A1.2">🎲 Random A1.2</button>':''}`}</div></div>
     <p class="muted" id="qzmsg" hidden></p></section>
   <section class="panel"><h2>📌 Review this now</h2><p class="muted" style="margin:2px 0 10px">Chosen from your mistakes, how important each skill is for the exam, and how long ago you practised it.</p>
     <div class="recs">${recs(3).map(({s,x})=>`<div class="rec"><span class="stchip st-${x.st}">${STLABEL[x.st]}</span><b>${esc(s.label)}</b><span class="muted">${s.lvl} · importance ${stars(s.imp)}</span><span>${skReason(s,x)}</span><div class="row-btns"><a class="btn sm ghost" href="${readHref(s)}">📖 Read</a><button class="btn sm" data-sk="${s.id}">✎ Practise</button></div></div>`).join('')}</div></section>
-  <section class="panel"><div class="maphead"><h2>🗺 My skills</h2><div class="seg">${['all','A1.1','A1.2'].filter(l=>l!=='A1.2'||A12L.length).map(l=>`<a href="#quiz${l==='all'?'':'-'+l}" class="${l===lvl?'on':''}">${l==='all'?'All':l}</a>`).join('')}</div></div>
+  <section class="panel"><div class="maphead"><h2>🗺 My skills</h2>${LV==='A1.1'?'':`<div class="seg">${['all','A1.1','A1.2'].filter(l=>l!=='A1.2'||A12L.length).map(l=>`<a href="#quiz${l==='all'?'':'-'+l}" class="${l===lvl?'on':''}">${l==='all'?'All':l}</a>`).join('')}</div>`}</div>
     ${groups.filter(g=>all.some(s=>s.group===g&&(lvl==='all'||s.lvl===lvl))).map(g=>`<h3 class="grp">${esc(g)}</h3>${stats.filter(o=>o.s.group===g&&(lvl==='all'||o.s.lvl===lvl)).map(({s,x})=>`<div class="skrow"><div class="skname"><b>${esc(s.label)}</b><span class="muted">${stars(s.imp)} · ${x.n?`${x.c}/${x.n} correct · seen ${x.seen}/${x.total}`:`${x.total} questions`}${x.days!=null?` · ${x.days<1?'today':Math.round(x.days)+' d ago'}`:''}</span></div><span class="stchip st-${x.st}">${STLABEL[x.st]}</span><div class="bar sk"><i style="width:${Math.round(x.mastery*100)}%"></i></div><div class="skbtn"><a class="btn sm ghost" href="${readHref(s)}" title="Read the explanation">📖</a><button class="btn sm" data-sk="${s.id}" title="Practise this skill">✎</button></div></div>`).join('')}`).join('')}
     <p class="muted" style="margin-top:10px;font-size:.85rem">Mastery rises each time you answer a question right (and drops when you get it wrong). Right answers come back later and later: after 1, 3, 7 and 16 days.</p></section>`;
-  $$('#smartN [data-n]').forEach(b=>b.onclick=()=>startQuiz('smart','',+b.dataset.n));
-  $$('[data-rand]').forEach(b=>b.onclick=()=>startQuiz('random',b.dataset.rand,20));
-  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
-  const m=$('#qMist');if(m)m.onclick=()=>startQuiz('mistakes','',20);
+  $$('#qnum a').forEach(b=>b.onclick=()=>{try{sessionStorage.setItem('md-qn',b.dataset.n);}catch(e){}$$('#qnum a').forEach(x=>x.classList.toggle('on',x===b));});
+  $$('[data-mode]').forEach(b=>b.onclick=()=>startQuiz(b.dataset.mode,b.dataset.arg||'',qN()));
+  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,Math.min(qN(),15)));
 }
 function quizRun(){
   const s=sess();if(!s)return go('quiz');
+  if(!s.vars){s.vars=s.ids.map(()=>'mc');}
   const B=bank(),qs=s.ids.map(id=>B.find(q=>q.id===id)).filter(Boolean);
   if(s.i>=qs.length)return quizEnd(s,qs);
-  const q=qs[s.i],sk=SK[q.sk],ord=s.ord[s.i],done=s.ans[s.i];
-  const opts=q.o?ord.map(k=>({k,t:q.o[k]})):null;setTimeout(()=>{try{applyNotes();}catch(e){}},0);
-  const stem=esc(q.q).replace(/___/g,'<span class="qgap">&nbsp;</span>');
-  app.innerHTML=`<div class="qtop"><a href="#quiz" class="muted">✕ End</a><div class="bar" style="flex:1;margin:0"><i style="width:${Math.round(s.i/qs.length*100)}%"></i></div><b style="font:600 .85rem var(--mono)">${s.i+1} / ${qs.length}</b></div>
+  const q=qs[s.i],sk=SK[q.sk],V=s.vars[s.i]||'mc',done=s.ans[s.i];
+  const full=fullOf(q),correctText=q.o?q.o[0]:q.t[0];
+  const answered=s.ans.filter(Boolean).length;
+  const stemHTML=(fill)=>esc(q.q).replace(/___/g,()=>fill?`<span class="qfill">${esc(correctText)}</span>`:'<span class="qgap">&nbsp;</span>');
+  let body='';
+  if(V==='mc'||V==='listen'){
+    const opts=s.ord[s.i].map(k=>({k,t:V==='listen'?fillStem(q,q.o[k]):q.o[k]}));
+    body=(V==='listen'?`<div class="qlisten"><button class="btn" id="qplay">🔊 Play</button><button class="btn ghost sm" id="qslow">🐢 Slow</button></div>`:'')+
+      (done?`<div class="qopts">${opts.map((o,j)=>`<div class="qopt ${o.k===0?'right':String(o.k)===String(done.given)?'wrong':''}"><span>${j+1}</span><em>${esc(o.t)}</em></div>`).join('')}</div>`
+           :`<div class="qopts">${opts.map((o,j)=>`<button class="qopt" data-k="${o.k}"><span>${j+1}</span>${esc(o.t)}</button>`).join('')}</div>`);
+  }else if(V==='type'||V==='listentype'){
+    body=(V==='listentype'?`<div class="qlisten"><button class="btn" id="qplay">🔊 Play</button><button class="btn ghost sm" id="qslow">🐢 Slow</button></div>`:'')+
+      `<div class="qtype"><input id="qin" type="text" autocomplete="off" spellcheck="false" placeholder="Type your answer" ${done?`disabled value="${esc(done.given||'')}" class="${done.ok?'right':'wrong'}"`:''}>${done?'':'<button class="btn" id="qchk">Check</button>'}</div>`;
+  }else if(V==='order'){
+    const ws=s.ws[s.i]||full.split(/\s+/);
+    body=done?`<div class="qbuilt ${done.ok?'right':'wrong'}">${esc(done.given||'')}</div>`
+      :`<div class="qbuilt" id="qbuilt"><span class="muted">Tap the words in the right order…</span></div><div class="qwords" id="qwords">${ws.map((w,j)=>`<button class="qw" data-j="${j}">${esc(w)}</button>`).join('')}</div><div class="row-btns"><button class="btn ghost sm" id="qundo">↺ Start again</button><button class="btn" id="qchk">Check</button></div>`;
+  }
+  const showStem=V!=='listen'&&V!=='order'||done;
+  app.innerHTML=`<div class="qtop"><a href="#quiz" class="muted">✕ End</a><button class="qnav" id="qprev" ${s.i?'':'disabled'} title="Previous">←</button><div class="bar" style="flex:1;margin:0"><i style="width:${Math.round(answered/qs.length*100)}%"></i></div><b style="font:600 .85rem var(--mono)">${s.i+1} / ${qs.length}</b><button class="qnav" id="qnext2" title="Next">→</button></div>
   <section class="panel qcard"><div class="qmeta"><span>${esc(sk.label)}</span><span>${sk.lvl}</span><span>${'●'.repeat(q.d)}${'○'.repeat(3-q.d)}</span></div>
-    <p class="qstem">${stem}</p>
-    ${opts?`<div class="qopts">${opts.map((o,j)=>`<button class="qopt" data-k="${o.k}"><span>${j+1}</span>${esc(o.t)}</button>`).join('')}</div>`
-      :`<div class="qtype"><input id="qin" type="text" autocomplete="off" spellcheck="false" placeholder="Type your answer"><button class="btn" id="qchk">Check</button></div>`}
-    <div id="qfb"></div></section>`;
+    <p class="qhow">${VLABEL[V]}</p>
+    ${showStem?`<p class="qstem">${V==='order'&&done?esc(full):stemHTML(!!done)}</p>`:''}
+    ${body}
+    <div id="qfb"></div>
+    <div class="qnavrow"><button class="btn ghost" id="qback" ${s.i?'':'disabled'}>← Previous</button><button class="btn ${done?'':'ghost'}" id="qfwd">${s.i+1<qs.length?(done?'Next →':'Skip →'):'Finish ✓'}</button></div></section>`;
+  setTimeout(()=>{try{applyNotes();}catch(e){}},0);
+  const go2=d=>{s.i=Math.max(0,s.i+d);putS(s);quizRun();window.scrollTo(0,0);};
+  const play=slow=>{if(slow){const old=rate;rate=.6;say(full,$('#qplay'));rate=old;}else say(full,$('#qplay'));};
+  if($('#qplay')){$('#qplay').onclick=()=>play();$('#qslow').onclick=()=>play(1);if(!done)setTimeout(()=>play(),250);}
   const finish=(ok,given)=>{
     if(s.ans[s.i])return;s.ans[s.i]={id:q.id,ok,given};putS(s);
     ST.qs=ST.qs||{};const r=ST.qs[q.id]||{b:0,n:0,c:0};r.n++;if(ok){r.c++;r.b=Math.min(4,(r.b||0)+1);}else r.b=0;r.l=ok?1:0;r.t=Date.now();ST.qs[q.id]=r;save();
-    showFb(ok);
+    quizRun();
   };
-  const correctText=q.o?q.o[0]:q.t[0];
-  const showFb=ok=>{
-    if(q.o)$$('.qopt').forEach(b=>{b.disabled=true;const k=+b.dataset.k;if(k===0)b.classList.add('right');else if(s.ans[s.i]&&String(s.ans[s.i].given)===String(k))b.classList.add('wrong');});
-    else{$('#qin').disabled=true;$('#qchk').hidden=true;$('#qin').classList.add(ok?'right':'wrong');}
-    const full=fillStem(q,correctText),hasGap=/___/.test(q.q);
-    $('#qfb').innerHTML=`<div class="qfb ${ok?'ok':'no'}"><div><b>${ok?'✓ Richtig!':'✗ Not quite.'}</b>${ok?'':` Correct: <b class="qans">${esc(correctText)}</b>`}</div>
-      ${q.x?`<p>${esc(q.x)}</p>`:''}
-      <div class="row-btns">${hasGap?`<button class="btn sm ghost" id="qsay">🔊 Hear it</button>`:''}<a class="btn sm ghost" id="qread" href="${readHref(sk)}">📖 Full explanation</a><button class="btn" id="qnext">${s.i+1<qs.length?'Next →':'See results'}</button></div></div>`;
-    if(hasGap)$('#qsay').onclick=()=>say(full,$('#qsay'));
+  if(done){
+    $('#qfb').innerHTML=`<div class="qfb ${done.ok?'ok':'no'}"><div><b>${done.ok?'✓ Richtig!':'✗ Not quite.'}</b>${done.ok?'':` Correct: <b class="qans">${esc(V==='order'||V==='listen'?full:correctText)}</b>`}</div>
+      ${V!=='mc'?`<p class="qfull">${esc(full)}</p>`:''}${q.x?`<p>${esc(q.x)}</p>`:''}
+      <div class="row-btns"><button class="btn sm ghost" id="qsay">🔊 Hear it</button><a class="btn sm ghost" id="qread" href="${readHref(sk)}">📖 Full explanation</a></div></div>`;
+    $('#qsay').onclick=()=>say(full,$('#qsay'));
     $('#qread').onclick=()=>setBack({href:'#quiz-run',label:`Back to the quiz · question ${s.i+1} of ${qs.length}`});
-    $('#qnext').onclick=next;try{$('#qnext').focus({preventScroll:true});}catch(e){}
-    $('#qfb').scrollIntoView({behavior:'smooth',block:'nearest'});
-  };
-  const next=()=>{s.i++;putS(s);quizRun();window.scrollTo(0,0);};
-  if(done){if(q.o&&!done.ok)s.ans[s.i].given=done.given;showFb(done.ok);}
-  else if(q.o)$$('.qopt').forEach(b=>b.onclick=()=>finish(b.dataset.k==='0',b.dataset.k));
-  else{const chk=()=>{const v=$('#qin').value;if(!v.trim())return;finish(q.t.some(t=>norm(t)===norm(v)),v);};$('#qchk').onclick=chk;$('#qin').onkeydown=e=>{if(e.key==='Enter')chk();};setTimeout(()=>{const i=$('#qin');if(i)i.focus({preventScroll:true});},50);}
+  }else if(V==='mc'||V==='listen')$$('.qopt').forEach(b=>b.onclick=()=>finish(b.dataset.k==='0',b.dataset.k));
+  else if(V==='type'||V==='listentype'){const acc=q.t||[q.o[0]];const chk=()=>{const v=$('#qin').value;if(!v.trim())return;finish(acc.some(t=>norm(t)===norm(v)),v);};$('#qchk').onclick=chk;$('#qin').onkeydown=e=>{if(e.key==='Enter')chk();};setTimeout(()=>{const i=$('#qin');if(i)i.focus({preventScroll:true});},50);}
+  else if(V==='order'){const built=[];const draw=()=>{$('#qbuilt').innerHTML=built.length?built.map(j=>`<span class="qb">${esc(s.ws[s.i][j])}</span>`).join(' '):'<span class="muted">Tap the words in the right order…</span>';$$('.qw').forEach(b=>b.disabled=built.includes(+b.dataset.j));};
+    $$('.qw').forEach(b=>b.onclick=()=>{built.push(+b.dataset.j);draw();});$('#qundo').onclick=()=>{built.length=0;draw();};
+    $('#qchk').onclick=()=>{if(built.length<s.ws[s.i].length)return;const g=built.map(j=>s.ws[s.i][j]).join(' ');finish(norm(g)===norm(full),g);};}
+  $('#qprev').onclick=$('#qback').onclick=()=>go2(-1);
+  $('#qnext2').onclick=$('#qfwd').onclick=()=>go2(1);
   document.onkeydown=e=>{if(!location.hash.startsWith('#quiz-run'))return;if(e.target.tagName==='INPUT'&&!s.ans[s.i])return;
-    if(!s.ans[s.i]&&q.o&&/^[1-4]$/.test(e.key)){const b=$$('.qopt')[+e.key-1];if(b)b.click();}
-    else if(s.ans[s.i]&&e.key==='Enter'){e.preventDefault();next();}};
+    if(!s.ans[s.i]&&(V==='mc'||V==='listen')&&/^[1-4]$/.test(e.key)){const b=$$('.qopt')[+e.key-1];if(b&&b.click)b.click();}
+    else if(e.key==='ArrowLeft'&&s.i>0)go2(-1);
+    else if((e.key==='ArrowRight'||(e.key==='Enter'&&s.ans[s.i]))){e.preventDefault();go2(1);}};
 }
 function quizEnd(s,qs){
   setBack(null);
-  const ok=s.ans.filter(a=>a&&a.ok).length,pct=Math.round(ok/qs.length*100);
+  const ok=s.ans.filter(a=>a&&a.ok).length,skipped=qs.filter((q,i)=>!s.ans[i]).length,pct=Math.round(ok/qs.length*100);
   const by={};qs.forEach((q,i)=>{const o=by[q.sk]=by[q.sk]||{n:0,c:0};o.n++;if(s.ans[i]&&s.ans[i].ok)o.c++;});
-  const wrong=qs.filter((q,i)=>!(s.ans[i]&&s.ans[i].ok));
-  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#quiz">Quiz</a> / Result</span><h1>${pct>=80?'Sehr gut! ':pct>=60?'Gut! ':''}${ok} / ${qs.length}</h1><p>${pct}% correct.${wrong.length?' Your mistakes are saved and will come back in the next Smart Quiz.':''}</p>
-    <div class="row-btns">${wrong.length?`<button class="btn" id="again">Practise these ${wrong.length} mistakes now</button>`:''}<button class="btn ${wrong.length?'ghost':''}" id="newq">New Smart Quiz</button><a class="btn ghost" href="#quiz">Quiz home</a></div></div>
+  const wrong=qs.filter((q,i)=>s.ans[i]&&!s.ans[i].ok);
+  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#quiz">Quiz</a> / Result</span><h1>${pct>=80?'Sehr gut! ':pct>=60?'Gut! ':''}${ok} / ${qs.length}</h1><p>${pct}% correct${skipped?` · ${skipped} skipped`:''}.${wrong.length?' Your mistakes are saved and will come back in the next Smart Quiz.':''}</p>
+    <div class="row-btns">${wrong.length?`<button class="btn" id="again">Practise these ${wrong.length} mistakes now</button>`:''}<button class="btn ghost" id="review">← Go through the questions again</button><button class="btn ${wrong.length?'ghost':''}" id="newq">New Smart Quiz</button><a class="btn ghost" href="#quiz">Quiz home</a></div></div>
   <section class="panel"><h2>By skill</h2>${Object.entries(by).sort((a,b)=>a[1].c/a[1].n-b[1].c/b[1].n).map(([k,o])=>`<div class="skrow"><div class="skname"><b>${esc(SK[k].label)}</b><span class="muted">${o.c} / ${o.n} in this quiz</span></div><span class="stchip st-${o.c===o.n?'strong':o.c/o.n>=.5?'prog':'weak'}">${o.c===o.n?'All right':o.c/o.n>=.5?'Some mistakes':'Review'}</span><div class="bar sk"><i style="width:${Math.round(o.c/o.n*100)}%"></i></div><div class="skbtn"><a class="btn sm ghost" href="${readHref(SK[k])}">📖</a><button class="btn sm" data-sk="${k}">✎</button></div></div>`).join('')}</section>
-  ${wrong.length?`<section class="panel"><h2>Your mistakes</h2><div class="mistl">${wrong.map(q=>{const a=s.ans[qs.indexOf(q)];const g=a?(q.o?q.o[+a.given]:a.given):'—';return `<div class="mist"><p>${esc(q.q)}</p><span><s>${esc(g||'—')}</s> → <b class="ok">${esc(q.o?q.o[0]:q.t[0])}</b></span><span class="muted">${esc(q.x||'')}</span><a href="${readHref(SK[q.sk])}">📖 ${esc(SK[q.sk].label)}</a></div>`;}).join('')}</div></section>`:''}`;
+  ${wrong.length?`<section class="panel"><h2>Your mistakes</h2><div class="mistl">${wrong.map(q=>{const i=qs.indexOf(q),a=s.ans[i],V=(s.vars||[])[i]||'mc';const g=a?(q.o&&(V==='mc'||V==='listen')?(V==='listen'?fillStem(q,q.o[+a.given]):q.o[+a.given]):a.given):'—';return `<div class="mist"><p>${esc(fullOf(q))}</p><span><s>${esc(g||'—')}</s> → <b class="ok">${esc(q.o?q.o[0]:q.t[0])}</b></span><span class="muted">${esc(q.x||'')}</span><a href="${readHref(SK[q.sk])}">📖 ${esc(SK[q.sk].label)}</a></div>`;}).join('')}</div></section>`:''}`;
   const ag=$('#again');if(ag)ag.onclick=()=>startQuiz('list',wrong.map(q=>q.id).join('.'),wrong.length);
-  $('#newq').onclick=()=>startQuiz('smart','',20);
-  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,10));
+  $('#review').onclick=()=>{s.i=0;putS(s);quizRun();};
+  $('#newq').onclick=()=>startQuiz('smart','',qN());
+  $$('[data-sk]').forEach(b=>b.onclick=()=>startQuiz('skill',b.dataset.sk,Math.min(qN(),15)));
 }
-
-
-
 
 /* ---------- NOTES: select text anywhere → 📝 Note; pinned in place; list in #notes ---------- */
 const notesAll=()=>Object.values(ST.notes||{}).filter(n=>!n.del);
@@ -786,6 +878,7 @@ function tagSpeak(root){
     });
   });
 }
+document.addEventListener('click',e=>{const sb=e.target.closest('.sayb');if(sb){e.preventDefault();say(sb.dataset.say,sb);return;}});
 document.addEventListener('click',e=>{const c=e.target.closest('td.say,th.say,li.say,p.say');if(!c||document.getSelection().toString())return;if(c.dataset.speak){sayList(c.dataset.speak.split(' ¦ ').map(x=>[x,c]));return;}say(c.textContent,c);});
 
 /* ---------- on-screen German keys (ä ö ü ß) for any text box ---------- */
