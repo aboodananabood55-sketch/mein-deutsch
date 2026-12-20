@@ -7,10 +7,10 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 
 /* ---------- storage (best effort) ---------- */
 const KEY='mein-deutsch-v1';
-let ST={done:{},known:{},queue:[],cat:'All',qs:{},notes:{}};
+let ST={done:{},known:{},queue:[],cat:'All',qs:{},notes:{},texts:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)ST=Object.assign(ST,s);}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known,qs:ST.qs,notes:ST.notes});};
-window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);const q=Object.assign({},d.qs||{});Object.entries(ST.qs||{}).forEach(([k,v])=>{if(!q[k]||(v.t||0)>=(q[k].t||0))q[k]=v;});ST.qs=q;const nn=Object.assign({},d.notes||{});Object.entries(ST.notes||{}).forEach(([k,v])=>{if(!nn[k]||(v.u||0)>=(nn[k].u||0))nn[k]=v;});ST.notes=nn;try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){} if(window.cloudSave)window.cloudSave({done:ST.done,known:ST.known,qs:ST.qs,notes:ST.notes,texts:ST.texts});};
+window.MD={get:()=>ST,merge:(d)=>{if(!d)return;ST.done=Object.assign({},d.done||{},ST.done);ST.known=Object.assign({},d.known||{},ST.known);const q=Object.assign({},d.qs||{});Object.entries(ST.qs||{}).forEach(([k,v])=>{if(!q[k]||(v.t||0)>=(q[k].t||0))q[k]=v;});ST.qs=q;const nn=Object.assign({},d.notes||{});Object.entries(ST.notes||{}).forEach(([k,v])=>{if(!nn[k]||(v.u||0)>=(nn[k].u||0))nn[k]=v;});ST.notes=nn;const tt=Object.assign({},d.texts||{});Object.entries(ST.texts||{}).forEach(([k,v])=>{if(!tt[k]||(v.u||0)>=(tt[k].u||0))tt[k]=v;});ST.texts=tt;try{localStorage.setItem(KEY,JSON.stringify(ST));}catch(e){}},rerender:()=>route()};
 
 /* ---------- speech ---------- */
 const synth=window.speechSynthesis||null;
@@ -149,7 +149,8 @@ const EXALL=(()=>{const out=[];
   return out;})();
 const allEx=()=>EXALL.filter(e=>lvOK(e.lvl));
 const unitOf=(set,num)=>(P[set]||[]).find(u=>u.num===num);
-const RR=()=>[...R0.map(r=>({...r,lvl:'A1.1'})),...A12L.flatMap(l=>(l.reading||[]).map(r=>({...r,title:r.title.replace(/\s*\(A1\.2[^)]*\)\s*$/,''),lvl:'A1.2',tag:lTag(l)})))].filter(r=>lvOK(r.lvl));
+const myTexts=()=>Object.values(ST.texts||{}).filter(x=>!x.del).sort((a,b)=>b.t-a.t).map(x=>({id:'my-'+x.id,mine:x.id,title:x.title,topics:x.page?'My text · '+x.page:'My text',text:x.text,gloss:x.gloss||'',q:[],hunt:[],lvl:'A1.1'}));
+const RR=()=>[...myTexts(),...R0.map(r=>({...r,lvl:'A1.1'})),...A12L.flatMap(l=>(l.reading||[]).map(r=>({...r,title:r.title.replace(/\s*\(A1\.2[^)]*\)\s*$/,''),lvl:'A1.2',tag:lTag(l)})))].filter(r=>lvOK(r.lvl));
 const DECK=()=>[...CARDS.map((c,i)=>({k:String(i),c,lvl:'A1.1'})),...A12L.flatMap(l=>(l.cards||[]).map((c,i)=>({k:'a12-'+l.id+'-c'+i,c,lvl:'A1.2',tag:lTag(l)})))].filter(x=>lvOK(x.lvl));
 function setLevel(v){LV=v;try{localStorage.setItem('md-lvl',v);}catch(e){}QB=null;
   if(location.hash.startsWith('#a12'))location.hash='#home';else route();}
@@ -285,21 +286,39 @@ function wireCards(){
 /* ---------- READ ---------- */
 function read(a){
   const id=a.join('-');const RL=RR();
+  if(id==='new'||id.startsWith('edit-'))return textForm(id==='new'?null:id.slice(5));
   if(!id){app.innerHTML=`<div class="pagehead"><span class="crumbs">Lesen &amp; Hören</span><h1>Lesen &amp; Hören</h1><p>Short A1 texts. Listen first without reading, then read along, then answer the questions. Tap a sentence to hear it; select a word to hear or translate just that word.</p></div>
-    <div class="tiles">${RL.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics.replace(/^A1\.2 · L\d+ · /,''))}</span>${r.tag?`<span><i class="lvtag">${r.tag}</i>${r.cls?` <i class="clstag sm">📘 ${esc(r.cls)}</i>`:''}</span>`:''}</a>`).join('')}</div>`;return;}
+    <div class="tiles"><a class="tile addtext" href="#read-new"><span class="ic">➕</span><b>Add your own text</b><span>Paste or type any text (from the book, the teacher, anywhere). It gets audio, translation, notes and highlights, and is saved to your account.</span></a>${RL.map(r=>`<a class="tile" href="#read-${r.id}"><span class="ic">📖</span><b>${esc(r.title)}</b><span>${esc(r.topics.replace(/^A1\.2 · L\d+ · /,''))}</span>${r.tag?`<span><i class="lvtag">${r.tag}</i>${r.cls?` <i class="clstag sm">📘 ${esc(r.cls)}</i>`:''}</span>`:''}${r.mine?'<span><i class="mytag">✍ My text</i></span>':''}</a>`).join('')}</div>`;return;}
   const i=RL.findIndex(r=>r.id===id);if(i<0)return go('read');const r=RL[i];
-  textBlock(r,app,`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}${r.tag?tagHTML(r.tag):''}</h1><p>${esc(r.topics)}</p>${r.cls?`<div class="clstag">📘 Im Unterricht · ${esc(r.cls)} — retold in simple words; the original is in your book.</div>`:''}</div>`,`<div class="pager">${i>0?`<a class="btn ghost" href="#read-${RL[i-1].id}">← ${esc(RL[i-1].title)}</a>`:'<span></span>'}${i<RL.length-1?`<a class="btn" href="#read-${RL[i+1].id}">${esc(RL[i+1].title)} →</a>`:''}</div>`);
+  textBlock(r,app,`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${esc(r.title)}</span><h1>${esc(r.title)}${r.tag?tagHTML(r.tag):''}</h1><p>${esc(r.topics)}</p>${r.mine?`<div class="row-btns"><a class="btn sm ghost" href="#read-edit-${r.mine}">✎ Edit text</a></div>`:''}${r.cls?`<div class="clstag">📘 Im Unterricht · ${esc(r.cls)} — retold in simple words; the original is in your book.</div>`:''}</div>`,`<div class="pager">${i>0?`<a class="btn ghost" href="#read-${RL[i-1].id}">← ${esc(RL[i-1].title)}</a>`:'<span></span>'}${i<RL.length-1?`<a class="btn" href="#read-${RL[i+1].id}">${esc(RL[i+1].title)} →</a>`:''}</div>`);
+}
+
+function textForm(eid){
+  const x=eid&&ST.texts&&ST.texts[eid];
+  app.innerHTML=`<div class="pagehead"><span class="crumbs"><a href="#read">Lesen &amp; Hören</a> / ${x?'Edit':'Add your own text'}</span><h1>${x?'✎ Edit text':'➕ Add your own text'}</h1><p>Paste or type a text. Line breaks and punctuation are kept; each sentence becomes tappable audio.</p></div>
+  <section class="panel textform">
+    <label>Title<input id="tt" type="text" placeholder="e.g. Lauras Praktikum" value="${x?esc(x.title):''}"></label>
+    <label>Where it's from (optional)<input id="tp" type="text" placeholder="e.g. Kursbuch S. 82 · 2a" value="${x?esc(x.page||''):''}"></label>
+    <label>Text<textarea id="tx" rows="12" placeholder="Paste the German text here…">${x?esc(x.text):''}</textarea></label>
+    <label>Words to remember (optional)<input id="tg" type="text" placeholder="die Firma = company · viel los = busy" value="${x?esc(x.gloss||''):''}"></label>
+    <div class="row-btns"><button class="btn" id="tsave">Save</button><a class="btn ghost" href="#read">Cancel</a>${x?'<button class="btn ghost danger" id="tdel">Delete</button>':''}</div>
+    <p class="muted" id="tmsg"></p></section>`;
+  $('#tsave').onclick=()=>{const title=$('#tt').value.trim(),text=$('#tx').value.replace(/\r/g,'').trim();
+    if(!title||!text){$('#tmsg').textContent='Please write a title and the text.';return;}
+    ST.texts=ST.texts||{};const now=Date.now();const id=eid||('t'+now.toString(36));
+    ST.texts[id]={id,title,text,page:$('#tp').value.trim(),gloss:$('#tg').value.trim(),t:x?x.t:now,u:now};save();location.hash='#read-my-'+id;};
+  const d=$('#tdel');if(d){let armed=false;d.onclick=()=>{if(!armed){armed=true;d.textContent='Tap again to delete';return;}ST.texts[eid]={id:eid,del:true,u:Date.now()};save();location.hash='#read';};}
 }
 const selActive=()=>{const s=document.getSelection();return s&&s.toString().trim().length>0;};
 function textBlock(r,box,head,foot){
-  const sents=r.text.match(/[^.!?]+[.!?]+[“"]?\s*/g)||[r.text];
+  const sents=(r.text.match(/[^.!?]+(?:[.!?]+[“"]?|$)\s*/g)||[r.text]).filter(x=>x.trim());
   box.innerHTML=`${head}
   ${novoice()}
   <div class="row-btns"><button class="btn" id="playAll">▶ Listen to the whole text</button><label class="chip" style="cursor:pointer"><input type="checkbox" id="hide" style="margin-right:6px">Hide the text (listening only)</label></div>
   <div class="rtext" id="rt">${sents.map((s,k)=>`<span class="snt" data-k="${k}">${esc(s)}</span>`).join('')}</div>
-  <p class="gloss-box">${esc(r.gloss)}</p>
-  <section class="panel"><h2>Fragen</h2><div class="qa" style="margin-top:8px">${r.q.map(([q,an],k)=>`<details><summary>${k+1}. ${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
-  <section class="panel"><h2>Find in the text</h2><p class="muted" style="margin:2px 0 6px;font-size:.88rem">The answers list <b>everything</b> in the text, even when the task asks for only a few.</p><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>
+  ${r.gloss?`<p class="gloss-box">${esc(r.gloss)}</p>`:''}
+  ${r.q.length?`<section class="panel"><h2>Fragen</h2><div class="qa" style="margin-top:8px">${r.q.map(([q,an],k)=>`<details><summary>${k+1}. ${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>`:''}
+  ${r.hunt.length?`<section class="panel"><h2>Find in the text</h2><p class="muted" style="margin:2px 0 6px;font-size:.88rem">The answers list <b>everything</b> in the text, even when the task asks for only a few.</p><div class="qa" style="margin-top:8px">${r.hunt.map(([q,an])=>`<details><summary>${esc(q)}</summary><p>${esc(an)}</p></details>`).join('')}</div></section>`:''}
   ${foot||''}`;
   /* a click reads the sentence; a selection (a word or part of a sentence) is left for 🔊 / 🌐 / 📝 */
   let downAt=null;
