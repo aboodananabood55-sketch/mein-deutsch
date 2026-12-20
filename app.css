@@ -428,7 +428,7 @@ input.gap.wide{width:100%;max-width:520px;margin-top:4px}
 .btn.clsf.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
 .textform{display:flex;flex-direction:column;gap:12px;max-width:760px}
 .textform label{display:flex;flex-direction:column;gap:5px;font:700 .78rem var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.textform input,.textform textarea{font:500 1rem var(--body);color:var(--fg);text-transform:none;letter-spacing:0;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+.textform input,.textform textarea,.textform select{font:500 1rem var(--body);color:var(--fg);text-transform:none;letter-spacing:0;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
 .textform textarea{resize:vertical;line-height:1.6}
 .tile.addtext{border:2px dashed var(--line)}
 .mytag{display:inline-block;font:700 .62rem/1 var(--mono);background:#ecf8f5;color:#0f766e;border:1px solid #9fd8cc;border-radius:999px;padding:3px 7px;font-style:normal}
