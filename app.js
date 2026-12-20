@@ -25,8 +25,9 @@ let au=null;
 const TTS=(t,l)=>'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl='+(l||'de')+'&q='+encodeURIComponent(t);
 let forceWeb=false;try{forceWeb=localStorage.getItem('md-webtts')==='1';}catch(e){}
 const useWeb=()=>forceWeb||!synth||!voices.length;
+let refMeta=null,refT=0;function noRef(on){clearTimeout(refT);if(on){if(!refMeta){refMeta=document.createElement('meta');refMeta.name='referrer';refMeta.content='no-referrer';document.head.appendChild(refMeta);}refT=setTimeout(()=>noRef(false),6000);}else if(refMeta){refT=setTimeout(()=>{if(refMeta){refMeta.remove();refMeta=null;}},300);}}
 function chunks(t){const out=[];let s=t;while(s.length>180){let i=s.lastIndexOf(' ',180);if(i<60)i=180;out.push(s.slice(0,i));s=s.slice(i).trim();}if(s)out.push(s);return out;}
-function playWeb(t,l,done){const parts=chunks(t);const go=()=>{if(!parts.length){done&&done();return;}const a=new Audio(TTS(parts.shift(),l));au=a;a.playbackRate=Math.max(.5,Math.min(1.2,rate/0.85));a.onended=go;a.onerror=()=>{done&&done(true);};const p=a.play();if(p&&p.catch)p.catch(()=>{done&&done(true);});};go();}
+function playWeb(t,l,done){const parts=chunks(t);const go=()=>{if(!parts.length){done&&done();return;}noRef(true);const a=new Audio(TTS(parts.shift(),l));au=a;a.addEventListener('loadeddata',()=>noRef(false),{once:true});a.playbackRate=Math.max(.5,Math.min(1.2,rate/0.85));a.onended=go;a.onerror=()=>{done&&done(true);};const p=a.play();if(p&&p.catch)p.catch(()=>{done&&done(true);});};go();}
 function stop(){queue=[];try{synth&&synth.cancel();}catch(e){}if(au){try{au.pause();}catch(e){}au=null;}clearSpeaking();}
 function toastV(m){let d=document.getElementById('vtoast');if(!d){d=document.createElement('div');d.id='vtoast';document.body.appendChild(d);}d.textContent=m;d.className='show';clearTimeout(d._t);d._t=setTimeout(()=>d.className='',3500);}
 /* split lists like "a · e · i · o · u" or "ei · ie" into separate, clearly spoken parts */
