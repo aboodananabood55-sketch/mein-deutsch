@@ -420,3 +420,9 @@ div.qopt em{font-style:normal}
 .sayb{border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 8px;font-size:.95rem;cursor:pointer;margin-right:6px;vertical-align:middle}
 .sayb:hover{background:#fff8d6}.sayb.speaking{background:#ffce00}
 input.gap.wide{width:100%;max-width:520px;margin-top:4px}
+/* ---- done in class ---- */
+.clstag{display:inline-block;font:700 .7rem/1.2 var(--mono);background:#e6f0ff;color:#1d4ed8;border:1px solid #b9d1fb;border-radius:8px;padding:4px 8px;margin-bottom:6px;font-style:normal}
+.clstag.sm{font-size:.62rem;padding:2px 6px;margin:0}
+.excard.iscls{border-left:4px solid #1d4ed8}
+.exlist.clsonly .excard:not(.iscls){display:none}
+.btn.clsf.on{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
