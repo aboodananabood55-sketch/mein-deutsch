@@ -21,7 +21,14 @@ function loadVoices(){
 }
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices;}
 function clearSpeaking(){$$('.speaking').forEach(x=>x.classList.remove('speaking'));}
-function stop(){queue=[];try{synth&&synth.cancel();}catch(e){}clearSpeaking();}
+let au=null;
+const TTS=(t,l)=>'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl='+(l||'de')+'&q='+encodeURIComponent(t);
+let forceWeb=false;try{forceWeb=localStorage.getItem('md-webtts')==='1';}catch(e){}
+const useWeb=()=>forceWeb||!synth||!voices.length;
+function chunks(t){const out=[];let s=t;while(s.length>180){let i=s.lastIndexOf(' ',180);if(i<60)i=180;out.push(s.slice(0,i));s=s.slice(i).trim();}if(s)out.push(s);return out;}
+function playWeb(t,l,done){const parts=chunks(t);const go=()=>{if(!parts.length){done&&done();return;}const a=new Audio(TTS(parts.shift(),l));au=a;a.playbackRate=Math.max(.5,Math.min(1.2,rate/0.85));a.onended=go;a.onerror=()=>{done&&done(true);};const p=a.play();if(p&&p.catch)p.catch(()=>{done&&done(true);});};go();}
+function stop(){queue=[];try{synth&&synth.cancel();}catch(e){}if(au){try{au.pause();}catch(e){}au=null;}clearSpeaking();}
+function toastV(m){let d=document.getElementById('vtoast');if(!d){d=document.createElement('div');d.id='vtoast';document.body.appendChild(d);}d.textContent=m;d.className='show';clearTimeout(d._t);d._t=setTimeout(()=>d.className='',3500);}
 /* split lists like "a · e · i · o · u" or "ei · ie" into separate, clearly spoken parts */
 const SOUNDMAP={'ei':'Ei','ie':'ih','eu':'oi','äu':'oi','au':'au','ß':'Eszett','sch':'sch','ss':'ss'};
 const isFrag=x=>{const k=x.replace(/^-|-$/g,'');return /^[A-Za-zÄÖÜäöüß]{1,3}$/.test(k)&&(k.length<3||SOUNDMAP[k.toLowerCase()]||!/[aeiouäöüy]/i.test(k));};
@@ -44,12 +51,17 @@ function speakParts(t){
 function sayList(items){stop();queue=items.flatMap(([t,el])=>speakParts(t).map(p=>[p.t,el,p.gap]));next();}
 function next(){
   clearSpeaking();
-  if(!queue.length||!synth)return;
+  if(!queue.length)return;
   const [t,el,gap]=queue.shift();
+  if(useWeb()){if(el)el.classList.add('speaking');playWeb(t,'de',err=>{if(err&&!window._ttsWarned){window._ttsWarned=1;toastV('Could not play audio — check your internet connection.');}setTimeout(next,err?80:(gap?gap-250:120));});return;}
   const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';if(voice)u.voice=voice;u.rate=rate;
   if(el)el.classList.add('speaking');
-  u.onend=()=>setTimeout(next,gap||300);u.onerror=()=>setTimeout(next,80);
-  try{synth.speak(u);}catch(e){}
+  let started=false;
+  const fail=()=>{if(started)return;started=true;forceWeb=true;try{localStorage.setItem('md-webtts','1');}catch(e){}try{synth.cancel();}catch(e){}queue.unshift([t,el,gap]);next();};
+  u.onstart=()=>{started=true;};
+  u.onend=()=>{if(!started)return fail();setTimeout(next,gap||300);};u.onerror=()=>{if(!started)return fail();setTimeout(next,80);};
+  const wd=setTimeout(()=>{if(!started)fail();},2500);u.addEventListener('start',()=>clearTimeout(wd));
+  try{synth.speak(u);}catch(e){fail();}
 }
 const say=(t,el)=>sayList([[cleanSay(t),el]]);
 function cleanSay(t){return String(t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ').replace(/\s+/g,' ').replace(/[✗✓→←↑•▸▾]/g,' ').replace(/\(([^)]*)\)/g,'').trim();}
@@ -68,7 +80,7 @@ $('#sayBtn').onclick=()=>{const t=document.getSelection().toString()||(selSnap&&
 /* 🌐 translate: Google-dictionary style bubble (Google Translate data, Chrome translator as fallback) */
 let trP=null;
 const gtUrl=t=>'https://translate.google.com/?sl=de&tl=en&op=translate&text='+encodeURIComponent(t);
-function sayEN(t){try{synth.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';const v=synth.getVoices().find(v=>/^en[-_]US/i.test(v.lang)&&/google/i.test(v.name))||synth.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.rate=.95;synth.speak(u);}catch(e){}}
+function sayEN(t){if(!synth||!synth.getVoices().some(v=>/^en/i.test(v.lang))){stop();playWeb(t,'en');return;}try{synth.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';const v=synth.getVoices().find(v=>/^en[-_]US/i.test(v.lang)&&/google/i.test(v.name))||synth.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;u.rate=.95;synth.speak(u);}catch(e){}}
 async function lookup(t){
   try{
     const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=de&tl=en&hl=en&dt=t&dt=bd&dt=rm&dj=1&q='+encodeURIComponent(t));
@@ -109,7 +121,7 @@ $('#trBtn').onclick=()=>{
 };
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.gdict,#selbar'))$$('.gdict').forEach(x=>x.remove());});
 $('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;const q=t.replace(/\s+/g,' ').slice(0,400);let occ=0;try{occ=occOf(lastRange||document.getSelection().getRangeAt(0),q);}catch(e){}noteEditor({quote:q,occ});};
-const novoice=()=>(!synth||!voices.length)?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
+const novoice=()=>false?'<div class="novoice">No German voice found on this device. Android: Settings → Google Text-to-speech → install <b>Deutsch</b>. iPhone: Settings → Accessibility → Spoken Content → Voices → German. On a computer, Chrome or Edge has one built in.</div>':'';
 
 /* ---------- data helpers ---------- */
 const A12L=(window.A12&&window.A12.lessons)||[];
