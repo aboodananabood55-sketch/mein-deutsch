@@ -142,9 +142,8 @@ $('#trBtn').onclick=()=>{
   const W=document.documentElement.clientWidth,pw=p.offsetWidth;
   const cx=r?r.left+r.width/2:W/2;let left=Math.max(8,Math.min(cx-pw/2,W-pw-8));
   p.style.left=(left+window.scrollX)+'px';
-  const below=!r||r.top<p.offsetHeight+80;
-  const place=()=>{p.style.top=(below?(r?r.bottom:100)+window.scrollY+12:(r.top+window.scrollY-p.offsetHeight-12))+'px';};
-  p.classList.toggle('below',below);p.querySelector('.garrow').style.left=Math.max(14,Math.min(cx-left-8,pw-30))+'px';place();
+  let below=true;
+  const place=()=>{below=!r||r.top<p.offsetHeight+80;p.classList.toggle('below',below);p.style.top=(below?(r?r.bottom:100)+window.scrollY+12:(r.top+window.scrollY-p.offsetHeight-12))+'px';};p.querySelector('.garrow').style.left=Math.max(14,Math.min(cx-left-8,pw-30))+'px';place();
   let res=null;
   p.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('gx'))p.remove();if(b.dataset.s==='de')say(t);if(b.dataset.s==='en'&&res)sayEN(res.tr);};
   lookup(t).then(x=>{res=x;$('#gtr',p).textContent=x.tr;p.querySelector('[data-s="en"]').hidden=false;
