@@ -94,6 +94,38 @@ async function lookup(t){
   if('Translator' in self){trP=trP||Translator.create({sourceLanguage:'de',targetLanguage:'en'});const tr=await (await trP).translate(t);return {tr,tl:'',dict:[]};}
   throw new Error('offline');
 }
+
+/* ---------- definition: Gemini (Firebase AI Logic) → fallback Wiktionary ---------- */
+function selCtx(){try{const r=document.getSelection().getRangeAt(0);let n=r.commonAncestorContainer;if(n.nodeType===3)n=n.parentNode;const el=n.closest('.snt,li,td,p')||n;return (el.textContent||'').trim().replace(/\s+/g,' ').slice(0,300);}catch(e){return '';}}
+const DEFK='md-def:';
+function defCache(k,v){try{if(v===undefined){const x=localStorage.getItem(DEFK+k);return x?JSON.parse(x):null;}localStorage.setItem(DEFK+k,JSON.stringify(v));}catch(e){return null;}}
+function aiReady(ms){return new Promise(res=>{if(window.mdDefine)return res(true);const t=setTimeout(()=>res(false),ms);window.addEventListener('md-ai-ready',()=>{clearTimeout(t);res(true);},{once:true});});}
+async function wikt(w){
+  const tryW=async x=>{const r=await fetch('https://en.wiktionary.org/api/rest_v1/page/definition/'+encodeURIComponent(x.replace(/ /g,'_')));if(!r.ok)return null;const j=await r.json();return j.de||null;};
+  let d=await tryW(w);if(!d&&w[0]===w[0].toLowerCase())d=await tryW(w[0].toUpperCase()+w.slice(1));if(!d&&w[0]!==w[0].toLowerCase())d=await tryW(w.toLowerCase());
+  if(!d)throw new Error('none');
+  const clean=h=>{const e=document.createElement('div');e.innerHTML=h||'';return e.textContent.trim();};
+  const defs=[];d.forEach(p=>(p.definitions||[]).forEach(x=>{const t=clean(x.definition);if(t&&defs.length<3)defs.push({pos:p.partOfSpeech,t,ex:(x.examples||[]).map(clean)[0]||''});}));
+  if(!defs.length)throw new Error('none');
+  return {src:'Wiktionary',definition:defs.map(x=>(defs.length>1?'('+x.pos+') ':'')+x.t).join(' · '),usage:'',example:(defs.find(x=>x.ex)||{}).ex||''};
+}
+async function showDef(t,p,place){
+  const box=$('#gai',p);if(!box)return;const key=t.toLowerCase();
+  box.innerHTML='<div class="gsep"></div><div class="glang">Definition</div><div class="gload">Looking it up…</div>';place();
+  let d=defCache(key);
+  if(!d){
+    try{if(await aiReady(4000))d=await window.mdDefine(t,selCtx());}catch(e){d=null;}
+    if(!d){try{d=await wikt(t);}catch(e){d=null;}}
+    if(d)defCache(key,d);
+  }
+  if(!p.isConnected)return;
+  if(!d){box.innerHTML='';place();return;}
+  box.innerHTML=`<div class="gsep"></div><div class="glang">Definition <span class="gsrc">(${esc(d.src)})</span></div>`
+    +(d.lemma?`<div class="glemma">${esc(d.lemma)}</div>`:'')
+    +`<div class="gdef">${esc(d.definition)}</div>`
+    +((d.usage||d.example)?`<div class="gsep"></div><div class="glang">How / where it's used</div>${d.usage?`<div class="gdef">${esc(d.usage)}</div>`:''}${d.example?`<div class="gex">${esc(d.example)}</div>`:''}`:'');
+  place();
+}
 $('#trBtn').onclick=()=>{
   const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim().replace(/\s+/g,' ').slice(0,1500);if(!t)return;
   let r=null;try{r=document.getSelection().getRangeAt(0).getBoundingClientRect();}catch(e){}
@@ -104,6 +136,7 @@ $('#trBtn').onclick=()=>{
     <div class="gw"><button class="gsp" data-s="de" title="Listen">🔊</button><span class="gword">${esc(t.length>140?t.slice(0,140)+'…':t)}</span></div><div class="gtl" id="gtl"></div>
     <div class="glang">English</div><div class="gw"><button class="gsp" data-s="en" title="Listen" hidden>🔊</button><span class="gword gtr" id="gtr"><span class="gload">Translating…</span></span></div>
     <div class="gdl" id="gdl"></div>
+    <div class="gai" id="gai"></div>
     <div class="gfoot"><span>Google Translate</span><a href="${gtUrl(t)}" target="_blank" rel="noopener">MORE »</a></div><i class="garrow"></i>`;
   document.body.appendChild(p);
   const W=document.documentElement.clientWidth,pw=p.offsetWidth;
@@ -119,6 +152,7 @@ $('#trBtn').onclick=()=>{
       if(x.dict.length)$('#gdl',p).innerHTML=x.dict.map(d=>`<div class="gd"><i>${esc(d.pos)}</i><span>${esc(d.terms.join(', '))}</span></div>`).join('')+(x.dict[0].base&&x.dict[0].base.toLowerCase()!==t.toLowerCase()?`<div class="gbase">from <b>${esc(x.dict[0].base)}</b></div>`:'');
       place();})
     .catch(()=>{$('#gtr',p).innerHTML='<span class="gload">No connection. Open Google Translate below.</span>';});
+  if(t.split(' ').length<=4)showDef(t,p,place);
 };
 document.addEventListener('mousedown',e=>{if(!e.target.closest('.gdict,#selbar'))$$('.gdict').forEach(x=>x.remove());});
 $('#noteBtn').onclick=()=>{const t=(document.getSelection().toString()||(selSnap&&selSnap.text)||'').trim();if(!t)return;sayBtn.hidden=true;const q=t.replace(/\s+/g,' ').slice(0,400);let occ=0;try{occ=occOf(lastRange||document.getSelection().getRangeAt(0),q);}catch(e){}noteEditor({quote:q,occ});};
